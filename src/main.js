@@ -1,0 +1,257 @@
+import './styles/main.css';
+import { dataService } from './services/dataService.js';
+import { renderNavbar, bindNavbarEvents } from './components/navbar.js';
+import { renderDashboardView, bindDashboardEvents } from './views/dashboardView.js';
+import { renderOpenListView, bindOpenListEvents } from './views/openListView.js';
+import { renderStartingXiView, bindStartingXiViewEvents } from './views/startingXiView.js';
+import { renderTopSkorView, bindTopSkorEvents } from './views/topSkorView.js';
+import { renderAdminView, bindAdminEvents } from './views/adminView.js';
+import { computeMatchTimer, formatClock } from './lib/matches.js';
+import { escapeHtml } from './utils/dom.js';
+
+const ADMIN_PIN_SESSION_KEY = 'sembada_admin_pin';
+const VALID_ROUTES = ['dashboard', 'open-list', 'starting-xi', 'top-skor', 'admin'];
+
+const appState = {
+  route: parseRouteFromHash(),
+  selectedEventId: null,
+  selectedTeam: null,
+  selectedYear: new Date().getFullYear(),
+  adminPin: sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) || '',
+  adminTab: 'kas',
+  swapSourceId: null,
+  data: {
+    events: [],
+    activeEvent: null,
+    players: [],
+    registrations: [],
+    matches: [],
+    goals: [],
+    topScorers: [],
+  },
+  toast: null,
+};
+
+let toastTimeoutId = null;
+
+function parseRouteFromHash() {
+  const raw = window.location.hash.replace(/^#/, '').trim();
+  return VALID_ROUTES.includes(raw) ? raw : 'dashboard';
+}
+
+function showToast(message, isError = false) {
+  appState.toast = { message, isError };
+  renderToast();
+  if (toastTimeoutId) clearTimeout(toastTimeoutId);
+  toastTimeoutId = setTimeout(() => {
+    appState.toast = null;
+    renderToast();
+  }, 4000);
+}
+
+function renderToast() {
+  const host = document.getElementById('toast-host');
+  if (!host) return;
+  if (!appState.toast) {
+    host.innerHTML = '';
+    return;
+  }
+  const { message, isError } = appState.toast;
+  host.innerHTML = `
+    <div
+      role="status"
+      aria-live="polite"
+      class="flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-bold shadow-lg sm:text-sm ${
+        isError
+          ? 'border-[#F4C7CD] bg-[#FCECEE] text-[#881337]'
+          : 'border-[#BFE0C8] bg-[#EBF3ED] text-[#1E4D2B]'
+      }"
+    >
+      <i class="fa-solid ${isError ? 'fa-circle-exclamation' : 'fa-circle-check'}" aria-hidden="true"></i>
+      <span>${escapeHtml(message)}</span>
+    </div>
+  `;
+}
+
+async function loadState(resetEventSelection = false) {
+  if (resetEventSelection) appState.selectedEventId = null;
+  try {
+    const nextData = await dataService.fetchAppState(appState.selectedEventId);
+    appState.data = nextData;
+    if (nextData.activeEvent) {
+      appState.selectedEventId = nextData.activeEvent.id;
+      const jerseys = nextData.activeEvent.active_jerseys || [];
+      if (!jerseys.includes(appState.selectedTeam)) {
+        appState.selectedTeam = jerseys[0] || 'Merah';
+      }
+    }
+    render();
+  } catch (err) {
+    showToast(`Gagal memuat data: ${err.message}`, true);
+  }
+}
+
+function render() {
+  const root = document.getElementById('app');
+  if (!root) return;
+
+  let pageHtml = '';
+  if (appState.route === 'dashboard') {
+    pageHtml = renderDashboardView({
+      state: appState.data,
+      selectedTeam: appState.selectedTeam,
+    });
+  } else if (appState.route === 'open-list') {
+    pageHtml = renderOpenListView({ state: appState.data });
+  } else if (appState.route === 'starting-xi') {
+    pageHtml = renderStartingXiView({
+      state: appState.data,
+      selectedTeam: appState.selectedTeam,
+    });
+  } else if (appState.route === 'top-skor') {
+    pageHtml = renderTopSkorView({
+      state: appState.data,
+      selectedYear: appState.selectedYear,
+    });
+  } else if (appState.route === 'admin') {
+    pageHtml = renderAdminView({
+      state: appState.data,
+      adminPin: appState.adminPin,
+      adminTab: appState.adminTab,
+      swapSourceId: appState.swapSourceId,
+      mode: dataService.mode,
+    });
+  }
+
+  root.innerHTML = `
+    <div class="flex min-h-dvh flex-col">
+      ${renderNavbar({
+        currentRoute: appState.route,
+        events: appState.data.events,
+        activeEvent: appState.data.activeEvent,
+        mode: dataService.mode,
+      })}
+
+      <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6">
+        ${pageHtml}
+      </main>
+
+      <div id="toast-host" class="fixed right-4 bottom-4 z-40 max-w-sm"></div>
+    </div>
+  `;
+
+  renderToast();
+  bindEvents(root);
+}
+
+function bindEvents(root) {
+  bindNavbarEvents(root, {
+    onNavigate: (target) => {
+      if (!VALID_ROUTES.includes(target)) return;
+      appState.route = target;
+      window.location.hash = `#${target}`;
+      render();
+    },
+    onSelectEvent: async (eventId) => {
+      appState.selectedEventId = eventId;
+      await loadState();
+    },
+  });
+
+  if (appState.route === 'dashboard') {
+    bindDashboardEvents(root, {
+      state: appState.data,
+      selectedTeam: appState.selectedTeam,
+      onSelectTeam: (team) => {
+        appState.selectedTeam = team;
+        render();
+      },
+      onNavigate: (target) => {
+        appState.route = target;
+        window.location.hash = `#${target}`;
+        render();
+      },
+      onNotify: showToast,
+    });
+  } else if (appState.route === 'open-list') {
+    bindOpenListEvents(root, {
+      state: appState.data,
+      onRegister: (eventId, playerName, position) =>
+        dataService.registerPlayer(eventId, playerName, position),
+      onRefresh: () => loadState(),
+    });
+  } else if (appState.route === 'starting-xi') {
+    bindStartingXiViewEvents(root, {
+      state: appState.data,
+      selectedTeam: appState.selectedTeam,
+      onSelectTeam: (team) => {
+        appState.selectedTeam = team;
+        render();
+      },
+      onNotify: showToast,
+    });
+  } else if (appState.route === 'top-skor') {
+    bindTopSkorEvents(root, {
+      onSelectYear: (year) => {
+        appState.selectedYear = year;
+        render();
+      },
+    });
+  } else if (appState.route === 'admin') {
+    bindAdminEvents(root, {
+      state: appState.data,
+      adminPin: appState.adminPin,
+      swapSourceId: appState.swapSourceId,
+      dataService,
+      onPinSuccess: (pin) => {
+        appState.adminPin = pin;
+        sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, pin);
+        render();
+      },
+      onLogout: () => {
+        appState.adminPin = '';
+        appState.swapSourceId = null;
+        sessionStorage.removeItem(ADMIN_PIN_SESSION_KEY);
+        render();
+      },
+      onChangeTab: (tab) => {
+        appState.adminTab = tab;
+        appState.swapSourceId = null;
+        render();
+      },
+      onSetSwapSource: (id) => {
+        appState.swapSourceId = id;
+        render();
+      },
+      onRefresh: (resetEvent) => loadState(resetEvent),
+      onNotify: showToast,
+    });
+  }
+}
+
+// Smooth 1-second match timer DOM updater (no full re-render so form inputs never lose focus)
+setInterval(() => {
+  const matches = appState.data.matches || [];
+  for (const m of matches) {
+    if (!m.timer_running) continue;
+    const { elapsedSeconds, remainingSeconds, isOvertime } = computeMatchTimer(m);
+    document.querySelectorAll(`[data-timer-clock="${m.id}"]`).forEach((el) => {
+      el.textContent = formatClock(elapsedSeconds);
+      if (isOvertime) el.classList.add('text-[#B91C1C]');
+    });
+    document.querySelectorAll(`[data-timer-remaining="${m.id}"]`).forEach((el) => {
+      el.textContent = formatClock(remainingSeconds);
+    });
+  }
+}, 1000);
+
+window.addEventListener('hashchange', () => {
+  appState.route = parseRouteFromHash();
+  render();
+});
+
+dataService.subscribeRealtime(() => {
+  loadState();
+});
+
+loadState();

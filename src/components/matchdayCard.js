@@ -1,0 +1,171 @@
+import { getJerseyStyle } from '../lib/constants.js';
+import { calculateStandings, computeMatchTimer, formatClock } from '../lib/matches.js';
+import { escapeHtml } from '../utils/dom.js';
+
+function getMatchStatusLabel(status) {
+  if (status === 'finished') return { text: 'Selesai', cls: 'bg-[#EEF1F4] text-slate-700' };
+  if (status === 'live') return { text: 'Berlangsung', cls: 'bg-[#EBF3ED] text-[#1E4D2B]' };
+  return { text: 'Terjadwal', cls: 'bg-[#F9F3E6] text-[#78350F]' };
+}
+
+export function renderMatchdayCard({ activeEvent, matches = [], showStandings = true }) {
+  if (!activeEvent) return '';
+
+  const jerseys = activeEvent.active_jerseys || [];
+  const standings = calculateStandings(jerseys, matches);
+  const liveMatch = matches.find((m) => m.timer_running) || matches.find((m) => m.status === 'live');
+  const title =
+    activeEvent.team_count === 3 && activeEvent.match_format === 'round_robin'
+      ? 'TROFEO MATCHDAY'
+      : 'JADWAL MATCHDAY';
+
+  return `
+    <section class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">${title}</h2>
+        <span class="rounded-full border border-[#BFE0C8] bg-[#EBF3ED] px-2 py-0.5 text-[11px] font-bold text-[#1E4D2B]">
+          ${activeEvent.match_format === 'knockout' ? 'Knockout' : 'Liga Mini'}
+        </span>
+      </div>
+
+      ${
+        liveMatch
+          ? (() => {
+              const t = computeMatchTimer(liveMatch);
+              return `
+                <div
+                  class="mt-3 flex items-center justify-between rounded-xl border border-[#EAD5A8] bg-[#F9F3E6] px-3 py-2"
+                  data-live-timer-box="${escapeHtml(liveMatch.id)}"
+                >
+                  <div class="text-xs font-bold text-[#78350F]">
+                    <i class="fa-regular fa-clock mr-1" aria-hidden="true"></i>
+                    <span>${escapeHtml(liveMatch.home_team)} vs ${escapeHtml(liveMatch.away_team)}</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span
+                      data-timer-clock="${escapeHtml(liveMatch.id)}"
+                      class="font-mono text-sm font-extrabold ${t.isOvertime ? 'text-[#B91C1C]' : 'text-[#1E4D2B]'}"
+                    >
+                      ${formatClock(t.elapsedSeconds)}
+                    </span>
+                    <span class="text-[11px] font-semibold text-slate-500">/ ${liveMatch.duration_minutes}:00</span>
+                  </div>
+                </div>
+              `;
+            })()
+          : ''
+      }
+
+      <div class="mt-3 divide-y divide-slate-100">
+        ${
+          matches.length === 0
+            ? `<p class="py-4 text-center text-xs text-slate-500">Jadwal pertandingan belum dibuat oleh Admin.</p>`
+            : matches
+                .map((m) => {
+                  const homeStyle = getJerseyStyle(m.home_team);
+                  const awayStyle = getJerseyStyle(m.away_team);
+                  const statusMeta = getMatchStatusLabel(m.status);
+                  const timer = computeMatchTimer(m);
+                  const showTimer = m.status === 'live' || m.timer_elapsed_seconds > 0;
+
+                  return `
+                    <div class="py-3">
+                      <div class="mb-1 flex items-center justify-between text-[11px] text-slate-500">
+                        <span class="font-semibold uppercase">${escapeHtml(m.stage)} #${m.match_order}</span>
+                        <span class="rounded px-2 py-0.5 text-[10px] font-bold ${statusMeta.cls}">
+                          ${statusMeta.text}
+                        </span>
+                      </div>
+
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                          <span
+                            class="h-3 w-3 shrink-0 rounded-full border border-black/15"
+                            style="background-color: ${homeStyle.jerseyHex};"
+                            aria-hidden="true"
+                          ></span>
+                          <span class="truncate text-xs font-extrabold text-slate-800 uppercase sm:text-sm">
+                            ${escapeHtml(m.home_team)}
+                          </span>
+                        </div>
+
+                        <div class="flex shrink-0 items-center gap-1.5">
+                          ${
+                            m.status === 'scheduled'
+                              ? `<span class="rounded-full bg-[#F9F3E6] px-2.5 py-0.5 text-xs font-extrabold text-[#78350F]">VS</span>`
+                              : `<span class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-300 bg-white text-xs font-extrabold text-[#1E4D2B]">${m.home_score}</span>
+                                 <span class="text-xs font-bold text-slate-400">-</span>
+                                 <span class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-300 bg-white text-xs font-extrabold text-[#1E4D2B]">${m.away_score}</span>`
+                          }
+                        </div>
+
+                        <div class="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+                          <span class="truncate text-xs font-extrabold text-slate-800 uppercase sm:text-sm">
+                            ${escapeHtml(m.away_team)}
+                          </span>
+                          <span
+                            class="h-3 w-3 shrink-0 rounded-full border border-black/15"
+                            style="background-color: ${awayStyle.jerseyHex};"
+                            aria-hidden="true"
+                          ></span>
+                        </div>
+                      </div>
+
+                      ${
+                        showTimer
+                          ? `<div class="mt-1 text-center font-mono text-[11px] font-semibold text-slate-500">
+                               Waktu: <span data-timer-clock="${escapeHtml(m.id)}">${formatClock(timer.elapsedSeconds)}</span> / ${m.duration_minutes}:00
+                             </div>`
+                          : ''
+                      }
+                    </div>
+                  `;
+                })
+                .join('')
+        }
+      </div>
+
+      ${
+        showStandings && activeEvent.match_format === 'round_robin' && standings.length > 0
+          ? `
+            <div class="mt-3 border-t border-slate-100 pt-3">
+              <h3 class="mb-2 text-xs font-extrabold text-[#1E4D2B] uppercase">Klasemen Sementara</h3>
+              <div tabindex="0" role="region" aria-label="Klasemen sementara" class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-[11px] text-slate-500">
+                      <th class="py-1.5 font-bold">Tim</th>
+                      <th class="py-1.5 text-center font-bold">M</th>
+                      <th class="py-1.5 text-center font-bold">SG</th>
+                      <th class="py-1.5 text-right font-bold">Poin</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${standings
+                      .map((row) => {
+                        const style = getJerseyStyle(row.team);
+                        return `
+                          <tr>
+                            <td class="py-1.5 font-bold text-slate-800">
+                              <span class="inline-flex items-center gap-1.5">
+                                <span class="h-2.5 w-2.5 rounded-full border border-black/15" style="background-color: ${style.jerseyHex};" aria-hidden="true"></span>
+                                <span>${escapeHtml(row.team)}</span>
+                              </span>
+                            </td>
+                            <td class="py-1.5 text-center text-slate-600">${row.played}</td>
+                            <td class="py-1.5 text-center text-slate-600">${row.gd > 0 ? `+${row.gd}` : row.gd}</td>
+                            <td class="py-1.5 text-right font-extrabold text-[#1E4D2B]">${row.points}</td>
+                          </tr>
+                        `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `
+          : ''
+      }
+    </section>
+  `;
+}

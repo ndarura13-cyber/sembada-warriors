@@ -1,0 +1,958 @@
+import { JERSEY_INVENTORY, getJerseyStyle } from '../lib/constants.js';
+import {
+  calculatePaymentSummary,
+  formatRupiahFull,
+  splitRegistrations,
+} from '../lib/quota.js';
+import { assignBalancedTeams, swapPlayerSlots } from '../lib/teamBalancer.js';
+import { computeMatchTimer, formatClock, generateSchedule } from '../lib/matches.js';
+import { escapeHtml } from '../utils/dom.js';
+
+const ADMIN_TABS = [
+  { id: 'kas', label: 'Open List & Kas', icon: 'fa-solid fa-wallet' },
+  { id: 'teams', label: 'Pembagian Tim', icon: 'fa-solid fa-shuffle' },
+  { id: 'matches', label: 'Pertandingan & Timer', icon: 'fa-solid fa-stopwatch' },
+  { id: 'event', label: 'Pengaturan Event', icon: 'fa-solid fa-calendar-plus' },
+];
+
+export function renderAdminView({ state, adminPin, adminTab, swapSourceId, mode }) {
+  if (!adminPin) {
+    return `
+      <div class="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="flex items-center gap-3 border-b border-slate-100 pb-4">
+          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EBF3ED] text-[#1E4D2B]">
+            <i class="fa-solid fa-shield-halved text-lg" aria-hidden="true"></i>
+          </div>
+          <div>
+            <h1 class="text-base font-extrabold text-[#1E4D2B] uppercase">Panel Admin Panitia</h1>
+            <p class="text-xs text-slate-500">Masukkan kode PIN 4 angka untuk mengelola event.</p>
+          </div>
+        </div>
+
+        <form id="admin-pin-form" class="mt-4 space-y-4">
+          <div>
+            <label for="admin-pin-input" class="block text-sm font-bold text-slate-800">
+              PIN Admin (4 Digit)
+            </label>
+            <div class="mt-1.5 flex items-center gap-2">
+              <input
+                type="password"
+                id="admin-pin-input"
+                name="pin"
+                required
+                inputmode="numeric"
+                pattern="\\d{4}"
+                maxlength="4"
+                autocomplete="off"
+                placeholder="****"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-center font-mono text-lg font-extrabold tracking-[0.4em] text-[#1E4D2B] focus:border-[#1E4D2B] focus:outline-none"
+              />
+              <button
+                type="button"
+                id="toggle-pin-visibility"
+                aria-pressed="false"
+                aria-label="Tampilkan PIN"
+                class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-[#F4F5F3] text-slate-700 hover:bg-slate-200"
+              >
+                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+              </button>
+            </div>
+            ${
+              mode === 'demo'
+                ? `<p class="mt-1.5 text-xs font-medium text-slate-500">Mode Demo Lokal aktif: PIN bawaan adalah <span class="font-bold text-[#1E4D2B]">1928</span>.</p>`
+                : ''
+            }
+          </div>
+
+          <div id="admin-pin-error" role="alert" class="hidden rounded-xl border border-[#F4C7CD] bg-[#FCECEE] p-3 text-xs font-semibold text-[#881337]"></div>
+
+          <button
+            type="submit"
+            class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1E4D2B] px-4 py-3 text-sm font-extrabold text-white hover:bg-[#14331C]"
+          >
+            <i class="fa-solid fa-unlock-keyhole" aria-hidden="true"></i>
+            <span>Masuk Panel Admin</span>
+          </button>
+        </form>
+      </div>
+    `;
+  }
+
+  const { activeEvent, registrations, matches, goals } = state;
+
+  return `
+    <div class="space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Menu Admin">
+          ${ADMIN_TABS.map((tab) => {
+            const active = adminTab === tab.id;
+            return `
+              <button
+                type="button"
+                role="tab"
+                data-admin-tab="${tab.id}"
+                aria-selected="${active ? 'true' : 'false'}"
+                class="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold uppercase tracking-wide transition-colors sm:text-sm ${
+                  active
+                    ? 'bg-[#1E4D2B] text-white border-b-2 border-[#CFA259]'
+                    : 'bg-[#F4F5F3] text-slate-700 hover:bg-[#EBF3ED]'
+                }"
+              >
+                <i class="${tab.icon}" aria-hidden="true"></i>
+                <span>${tab.label}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <button
+          type="button"
+          id="admin-logout-btn"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-[#F4C7CD] bg-[#FCECEE] px-3 py-2 text-xs font-bold text-[#881337] hover:bg-[#F9D8DD]"
+        >
+          <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+          <span>Kunci Panel</span>
+        </button>
+      </div>
+
+      ${
+        adminTab === 'kas'
+          ? renderAdminKasTab({ activeEvent, registrations })
+          : adminTab === 'teams'
+            ? renderAdminTeamsTab({ activeEvent, registrations, swapSourceId })
+            : adminTab === 'matches'
+              ? renderAdminMatchesTab({ activeEvent, registrations, matches, goals })
+              : renderAdminEventTab({ activeEvent })
+      }
+    </div>
+  `;
+}
+
+function renderAdminKasTab({ activeEvent, registrations }) {
+  if (!activeEvent) {
+    return `<div class="rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-sm">Buat event terlebih dahulu di tab Pengaturan Event.</div>`;
+  }
+
+  const { active, waitingList } = splitRegistrations(registrations);
+  const summary = calculatePaymentSummary(registrations);
+
+  return `
+    <div class="space-y-4">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div class="rounded-2xl border border-[#BFE0C8] bg-[#EBF3ED] p-4">
+          <p class="text-xs font-bold text-[#1E4D2B] uppercase">Total Kas Masuk</p>
+          <p class="mt-1 text-2xl font-black text-[#14331C]">${escapeHtml(formatRupiahFull(summary.totalCollected))}</p>
+        </div>
+        <div class="rounded-2xl border border-[#EAD5A8] bg-[#F9F3E6] p-4">
+          <p class="text-xs font-bold text-[#78350F] uppercase">Status Lunas (Aktif)</p>
+          <p class="mt-1 text-2xl font-black text-[#78350F]">${summary.paidActiveCount} / ${summary.totalActiveCount}</p>
+        </div>
+        <div class="rounded-2xl border border-[#CBD5E1] bg-[#EEF1F4] p-4">
+          <p class="text-xs font-bold text-slate-700 uppercase">Antrean Waiting List</p>
+          <p class="mt-1 text-2xl font-black text-slate-900">${waitingList.length} Pemain</p>
+        </div>
+      </div>
+
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <h2 class="border-b border-slate-100 pb-3 text-sm font-extrabold text-[#1E4D2B] uppercase">
+          Daftar Pemain Aktif & Pencatatan Iuran (${active.length})
+        </h2>
+
+        <div class="mt-3 divide-y divide-slate-100">
+          ${
+            active.length === 0
+              ? `<p class="py-6 text-center text-xs text-slate-500">Belum ada pemain di Open List.</p>`
+              : active
+                  .map((reg, idx) => {
+                    const name = reg.player?.name || 'Pemain';
+                    const defaultNominal = reg.payment_amount || (reg.registered_position === 'GK' ? 0 : 50000);
+                    return `
+                      <div class="flex flex-wrap items-center justify-between gap-3 py-3" data-reg-row="${escapeHtml(reg.id)}">
+                        <div class="flex min-w-[180px] items-center gap-2.5">
+                          <span class="w-5 text-xs font-bold text-slate-400">${idx + 1}.</span>
+                          <span class="rounded bg-[#EBF3ED] px-2 py-0.5 text-[11px] font-extrabold text-[#1E4D2B]">
+                            ${escapeHtml(reg.registered_position)}
+                          </span>
+                          <div>
+                            <p class="text-sm font-bold text-slate-900">${escapeHtml(name)}</p>
+                            <p class="text-[11px] text-slate-500">Tim: ${escapeHtml(reg.assigned_team || 'Belum dibagi')}</p>
+                          </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                          <label class="sr-only" for="pay-amt-${escapeHtml(reg.id)}">Nominal Iuran</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="5000"
+                            id="pay-amt-${escapeHtml(reg.id)}"
+                            value="${defaultNominal}"
+                            class="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                          />
+                          <button
+                            type="button"
+                            data-toggle-pay="${escapeHtml(reg.id)}"
+                            data-current-paid="${reg.payment_status ? 'true' : 'false'}"
+                            class="rounded-lg px-3 py-1.5 text-xs font-extrabold text-white transition-colors ${
+                              reg.payment_status
+                                ? 'bg-[#1E4D2B] hover:bg-[#14331C]'
+                                : 'bg-[#B91C1C] hover:bg-[#991B1B]'
+                            }"
+                          >
+                            ${reg.payment_status ? 'LUNAS' : 'Tandai Lunas'}
+                          </button>
+                          <button
+                            type="button"
+                            data-save-pay="${escapeHtml(reg.id)}"
+                            class="rounded-lg border border-slate-300 bg-[#F4F5F3] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
+                            title="Simpan nominal"
+                          >
+                            Simpan
+                          </button>
+                          <button
+                            type="button"
+                            data-remove-reg="${escapeHtml(reg.id)}"
+                            class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#F4C7CD] bg-[#FCECEE] text-[#881337] hover:bg-[#F9D8DD]"
+                            aria-label="Hapus ${escapeHtml(name)}"
+                          >
+                            <i class="fa-solid fa-trash text-xs" aria-hidden="true"></i>
+                          </button>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('')
+          }
+        </div>
+      </section>
+
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <h2 class="border-b border-slate-100 pb-3 text-sm font-extrabold text-[#78350F] uppercase">
+          Antrean Waiting List (${waitingList.length})
+        </h2>
+        <div class="mt-3 divide-y divide-slate-100">
+          ${
+            waitingList.length === 0
+              ? `<p class="py-4 text-center text-xs text-slate-500">Tidak ada pemain di Waiting List.</p>`
+              : waitingList
+                  .map(
+                    (reg, idx) => `
+                      <div class="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                        <div class="flex items-center gap-2.5">
+                          <span class="text-xs font-bold text-slate-500">${idx + 1}.</span>
+                          <span class="rounded bg-[#F9F3E6] px-2 py-0.5 text-[11px] font-extrabold text-[#78350F]">
+                            ${escapeHtml(reg.registered_position)}
+                          </span>
+                          <span class="text-sm font-bold text-slate-800">${escapeHtml(reg.player?.name || 'Pemain')}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                          <button
+                            type="button"
+                            data-promote-wl="${escapeHtml(reg.id)}"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-[#1E4D2B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#14331C]"
+                          >
+                            <i class="fa-solid fa-arrow-up text-[10px]" aria-hidden="true"></i>
+                            <span>Promosikan</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-remove-reg="${escapeHtml(reg.id)}"
+                            class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#F4C7CD] bg-[#FCECEE] text-[#881337]"
+                            aria-label="Hapus dari WL"
+                          >
+                            <i class="fa-solid fa-trash text-xs" aria-hidden="true"></i>
+                          </button>
+                        </div>
+                      </div>
+                    `
+                  )
+                  .join('')
+          }
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
+  if (!activeEvent) {
+    return `<div class="rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-sm">Belum ada event aktif.</div>`;
+  }
+
+  const jerseys = activeEvent.active_jerseys || [];
+  const activeRegs = registrations.filter((r) => !r.is_wl);
+
+  return `
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div>
+          <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">Generator & Penukaran Tim</h2>
+          <p class="mt-0.5 text-xs text-slate-600">
+            ${
+              swapSourceId
+                ? 'Mode Tukar Aktif: Klik pemain kedua untuk menukar tim dan posisi lapangannya.'
+                : 'Acak pemain merata per posisi, atau klik dua pemain di bawah untuk menukar tim secara manual.'
+            }
+          </p>
+        </div>
+
+        <button
+          type="button"
+          id="shuffle-teams-btn"
+          class="inline-flex items-center gap-2 rounded-xl bg-[#CFA259] px-4 py-2.5 text-xs font-extrabold text-[#14331C] shadow-sm hover:bg-[#BE9147] sm:text-sm"
+        >
+          <i class="fa-solid fa-shuffle" aria-hidden="true"></i>
+          <span>Acak Tim Berimbang</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        ${jerseys
+          .map((jersey) => {
+            const style = getJerseyStyle(jersey);
+            const players = activeRegs.filter((r) => r.assigned_team === jersey);
+
+            return `
+              <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div
+                  class="flex items-center justify-between rounded-xl border px-3 py-2"
+                  style="background-color: ${style.pastelBg}; border-color: ${style.pastelBorder}; color: ${style.pastelText};"
+                >
+                  <span class="flex items-center gap-2 text-sm font-extrabold uppercase">
+                    <i class="fa-solid fa-shirt" style="color: ${style.jerseyHex};" aria-hidden="true"></i>
+                    <span>Tim ${escapeHtml(jersey)}</span>
+                  </span>
+                  <span class="text-xs font-bold">${players.length}/11</span>
+                </div>
+
+                <div class="mt-3 space-y-1.5">
+                  ${
+                    players.length === 0
+                      ? `<p class="py-4 text-center text-xs text-slate-500">Belum ada pemain.</p>`
+                      : players
+                          .map((reg) => {
+                            const isSource = reg.id === swapSourceId;
+                            return `
+                              <button
+                                type="button"
+                                data-swap-player="${escapeHtml(reg.id)}"
+                                class="flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                                  isSource
+                                    ? 'border-[#CFA259] bg-[#F9F3E6] ring-2 ring-[#CFA259]'
+                                    : 'border-slate-200 bg-white hover:bg-[#EBF3ED]'
+                                }"
+                              >
+                                <span class="flex items-center gap-2">
+                                  <span class="rounded bg-[#EEF1F4] px-1.5 py-0.5 font-extrabold text-[#1E4D2B]">
+                                    ${escapeHtml(reg.pitch_slot || reg.registered_position)}
+                                  </span>
+                                  <span class="font-bold text-slate-900">${escapeHtml(reg.player?.name || 'Pemain')}</span>
+                                </span>
+                                <i class="fa-solid fa-right-left text-slate-400" aria-hidden="true"></i>
+                              </button>
+                            `;
+                          })
+                          .join('')
+                  }
+                </div>
+              </section>
+            `;
+          })
+          .join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
+  if (!activeEvent) {
+    return `<div class="rounded-2xl bg-white p-6 text-sm text-slate-600 shadow-sm">Belum ada event aktif.</div>`;
+  }
+
+  const activeRegs = registrations.filter((r) => !r.is_wl);
+
+  return `
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div>
+          <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">Jadwal, Timer & Pencatatan Gol</h2>
+          <p class="mt-0.5 text-xs text-slate-600">
+            Format aktif: <span class="font-bold">${activeEvent.match_format === 'knockout' ? 'Knockout' : 'Round Robin'}</span> (${activeEvent.team_count} Tim)
+          </p>
+        </div>
+
+        <form id="generate-schedule-form" class="flex items-center gap-2">
+          <label for="default-duration-input" class="text-xs font-bold text-slate-700">Durasi (menit):</label>
+          <input
+            type="number"
+            id="default-duration-input"
+            name="duration_minutes"
+            min="1"
+            max="120"
+            value="15"
+            class="w-16 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-xs font-bold"
+          />
+          <button
+            type="submit"
+            class="inline-flex items-center gap-1.5 rounded-xl bg-[#1E4D2B] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]"
+          >
+            <i class="fa-solid fa-calendar-check" aria-hidden="true"></i>
+            <span>Buat Jadwal Otomatis</span>
+          </button>
+        </form>
+      </div>
+
+      ${
+        matches.length === 0
+          ? `<div class="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 shadow-sm">Belum ada jadwal pertandingan. Klik "Buat Jadwal Otomatis".</div>`
+          : matches
+              .map((m) => {
+                const timer = computeMatchTimer(m);
+                const matchGoals = goals.filter((g) => g.match_id === m.id);
+
+                return `
+                  <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                      <div class="flex items-center gap-2">
+                        <span class="rounded bg-[#EBF3ED] px-2 py-0.5 text-[11px] font-extrabold text-[#1E4D2B] uppercase">
+                          ${escapeHtml(m.stage)} #${m.match_order}
+                        </span>
+                        <h3 class="text-sm font-extrabold text-slate-900 uppercase">
+                          ${escapeHtml(m.home_team)} (${m.home_score}) vs (${m.away_score}) ${escapeHtml(m.away_team)}
+                        </h3>
+                      </div>
+
+                      <div class="flex items-center gap-2">
+                        <label class="sr-only" for="match-status-${escapeHtml(m.id)}">Status pertandingan</label>
+                        <select
+                          id="match-status-${escapeHtml(m.id)}"
+                          data-match-status="${escapeHtml(m.id)}"
+                          class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                        >
+                          <option value="scheduled" ${m.status === 'scheduled' ? 'selected' : ''}>Terjadwal</option>
+                          <option value="live" ${m.status === 'live' ? 'selected' : ''}>Berlangsung (Live)</option>
+                          <option value="finished" ${m.status === 'finished' ? 'selected' : ''}>Selesai</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <!-- Match Timer Bar -->
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAD5A8] bg-[#F9F3E6] p-3">
+                      <div class="flex items-center gap-3">
+                        <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#1E4D2B] text-white">
+                          <i class="fa-solid fa-stopwatch" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                          <div class="flex items-center gap-2">
+                            <span
+                              data-timer-clock="${escapeHtml(m.id)}"
+                              class="font-mono text-xl font-black text-[#14331C]"
+                            >
+                              ${formatClock(timer.elapsedSeconds)}
+                            </span>
+                            <span class="text-xs font-bold text-[#78350F]">
+                              / ${m.duration_minutes}:00
+                            </span>
+                          </div>
+                          <p class="text-[11px] font-semibold text-[#78350F]">
+                            Sisa waktu: <span data-timer-remaining="${escapeHtml(m.id)}">${formatClock(timer.remainingSeconds)}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        ${
+                          m.timer_running
+                            ? `<button
+                                 type="button"
+                                 data-timer-action="pause"
+                                 data-match-id="${escapeHtml(m.id)}"
+                                 class="inline-flex items-center gap-1.5 rounded-lg bg-[#78350F] px-3 py-1.5 text-xs font-extrabold text-white hover:bg-[#5E290B]"
+                               >
+                                 <i class="fa-solid fa-pause" aria-hidden="true"></i>
+                                 <span>Jeda</span>
+                               </button>`
+                            : `<button
+                                 type="button"
+                                 data-timer-action="start"
+                                 data-match-id="${escapeHtml(m.id)}"
+                                 class="inline-flex items-center gap-1.5 rounded-lg bg-[#1E4D2B] px-3 py-1.5 text-xs font-extrabold text-white hover:bg-[#14331C]"
+                               >
+                                 <i class="fa-solid fa-play" aria-hidden="true"></i>
+                                 <span>Mulai</span>
+                               </button>`
+                        }
+                        <button
+                          type="button"
+                          data-timer-action="reset"
+                          data-match-id="${escapeHtml(m.id)}"
+                          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                        >
+                          <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+                          <span>Reset</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Record Goal Form -->
+                    <form data-goal-form="${escapeHtml(m.id)}" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end">
+                      <div class="sm:col-span-3">
+                        <label class="block text-[11px] font-bold text-slate-600">Tim Pencetak</label>
+                        <select name="team_name" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-bold">
+                          <option value="${escapeHtml(m.home_team)}">${escapeHtml(m.home_team)}</option>
+                          <option value="${escapeHtml(m.away_team)}">${escapeHtml(m.away_team)}</option>
+                        </select>
+                      </div>
+
+                      <div class="sm:col-span-5">
+                        <label class="block text-[11px] font-bold text-slate-600">Nama Pemain</label>
+                        <select name="player_id" required class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-bold">
+                          ${activeRegs
+                            .map(
+                              (r) => `
+                                <option value="${escapeHtml(r.player_id)}">
+                                  ${escapeHtml(r.player?.name || 'Pemain')} (${escapeHtml(r.assigned_team || r.registered_position)})
+                                </option>
+                              `
+                            )
+                            .join('')}
+                        </select>
+                      </div>
+
+                      <div class="flex items-center gap-1.5 py-2 sm:col-span-2">
+                        <input type="checkbox" id="og-${escapeHtml(m.id)}" name="is_own_goal" class="h-4 w-4 accent-[#1E4D2B]" />
+                        <label for="og-${escapeHtml(m.id)}" class="text-xs font-bold text-slate-700">Own Goal</label>
+                      </div>
+
+                      <div class="sm:col-span-2">
+                        <button
+                          type="submit"
+                          class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#1E4D2B] px-3 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]"
+                        >
+                          <i class="fa-solid fa-futbol" aria-hidden="true"></i>
+                          <span>+ Gol</span>
+                        </button>
+                      </div>
+                    </form>
+
+                    ${
+                      matchGoals.length > 0
+                        ? `<div class="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5">
+                             ${matchGoals
+                               .map(
+                                 (g) => `
+                                   <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F4F5F3] px-2.5 py-1 text-xs font-semibold text-slate-800">
+                                     <i class="fa-solid fa-futbol text-[10px] text-[#1E4D2B]" aria-hidden="true"></i>
+                                     <span>${escapeHtml(g.player?.name || 'Pemain')} (${escapeHtml(g.team_name)})${g.is_own_goal ? ' [OG]' : ''}</span>
+                                     <button
+                                       type="button"
+                                       data-delete-goal="${escapeHtml(g.id)}"
+                                       class="ml-0.5 text-[#B91C1C] hover:text-[#991B1B]"
+                                       aria-label="Hapus gol"
+                                     >
+                                       <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                     </button>
+                                   </span>
+                                 `
+                               )
+                               .join('')}
+                           </div>`
+                        : ''
+                    }
+                  </section>
+                `;
+              })
+              .join('')
+      }
+    </div>
+  `;
+}
+
+function renderAdminEventTab({ activeEvent }) {
+  const isEdit = Boolean(activeEvent);
+  const selectedJerseys = activeEvent?.active_jerseys || ['Merah', 'Biru', 'Hitam'];
+
+  return `
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="border-b border-slate-100 pb-3 text-sm font-extrabold text-[#1E4D2B] uppercase">
+          ${isEdit ? 'Edit Event Aktif' : 'Buat Event Baru'}
+        </h2>
+
+        <form id="admin-event-form" class="mt-4 space-y-3.5" data-mode="edit">
+          <input type="hidden" name="event_id" value="${escapeHtml(activeEvent?.id || '')}" />
+
+          <div>
+            <label for="evt-title" class="block text-xs font-bold text-slate-700">Judul Event</label>
+            <input
+              type="text"
+              id="evt-title"
+              name="title"
+              required
+              value="${escapeHtml(activeEvent?.title || 'Sembada Warrior #16')}"
+              class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label for="evt-date" class="block text-xs font-bold text-slate-700">Tanggal</label>
+              <input
+                type="date"
+                id="evt-date"
+                name="event_date"
+                required
+                value="${escapeHtml(activeEvent?.event_date || new Date().toISOString().slice(0, 10))}"
+                class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+              />
+            </div>
+
+            <div>
+              <label for="evt-venue" class="block text-xs font-bold text-slate-700">Lapangan / Venue</label>
+              <input
+                type="text"
+                id="evt-venue"
+                name="venue"
+                required
+                value="${escapeHtml(activeEvent?.venue || 'Stadion Mini Maguwoharjo')}"
+                class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label for="evt-teams" class="block text-xs font-bold text-slate-700">Jumlah Tim</label>
+              <select id="evt-teams" name="team_count" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+                <option value="2" ${activeEvent?.team_count === 2 ? 'selected' : ''}>2 Tim (22)</option>
+                <option value="3" ${!activeEvent || activeEvent?.team_count === 3 ? 'selected' : ''}>3 Tim (33)</option>
+                <option value="4" ${activeEvent?.team_count === 4 ? 'selected' : ''}>4 Tim (44)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="evt-format" class="block text-xs font-bold text-slate-700">Format Laga</label>
+              <select id="evt-format" name="match_format" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+                <option value="round_robin" ${activeEvent?.match_format !== 'knockout' ? 'selected' : ''}>Round Robin</option>
+                <option value="knockout" ${activeEvent?.match_format === 'knockout' ? 'selected' : ''}>Knockout (4 Tim)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="evt-status" class="block text-xs font-bold text-slate-700">Status</label>
+              <select id="evt-status" name="status" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+                <option value="open" ${activeEvent?.status === 'open' ? 'selected' : ''}>Open</option>
+                <option value="ongoing" ${activeEvent?.status === 'ongoing' ? 'selected' : ''}>Ongoing</option>
+                <option value="finished" ${activeEvent?.status === 'finished' ? 'selected' : ''}>Finished</option>
+              </select>
+            </div>
+          </div>
+
+          <fieldset>
+            <legend class="text-xs font-bold text-slate-700">Warna Jersey Aktif (pilih sesuai jumlah tim)</legend>
+            <div class="mt-2 grid grid-cols-3 gap-2">
+              ${JERSEY_INVENTORY.map((jersey) => {
+                const checked = selectedJerseys.includes(jersey);
+                const style = getJerseyStyle(jersey);
+                return `
+                  <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-bold has-[:checked]:border-[#1E4D2B] has-[:checked]:bg-[#EBF3ED]">
+                    <input type="checkbox" name="active_jerseys" value="${jersey}" ${checked ? 'checked' : ''} class="accent-[#1E4D2B]" />
+                    <span class="h-3 w-3 rounded-full border border-black/20" style="background-color: ${style.jerseyHex};"></span>
+                    <span>${jersey}</span>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+          </fieldset>
+
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button
+              type="submit"
+              class="flex-1 rounded-xl bg-[#1E4D2B] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#14331C]"
+            >
+              Simpan Perubahan Event
+            </button>
+            ${
+              isEdit
+                ? `<button
+                     type="button"
+                     id="create-new-event-btn"
+                     class="rounded-xl bg-[#CFA259] px-4 py-2.5 text-sm font-extrabold text-[#14331C] hover:bg-[#BE9147]"
+                   >
+                     Buat Sebagai Event Baru
+                   </button>`
+                : ''
+            }
+          </div>
+        </form>
+      </section>
+    </div>
+  `;
+}
+
+export function bindAdminEvents(
+  container,
+  { state, adminPin, swapSourceId, onPinSuccess, onLogout, onChangeTab, onSetSwapSource, onRefresh, onNotify, dataService }
+) {
+  const pinForm = container.querySelector('#admin-pin-form');
+  if (pinForm) {
+    const pinInput = pinForm.querySelector('#admin-pin-input');
+    const toggleBtn = pinForm.querySelector('#toggle-pin-visibility');
+    const errorBox = pinForm.querySelector('#admin-pin-error');
+
+    toggleBtn?.addEventListener('click', () => {
+      const showing = pinInput.type === 'text';
+      pinInput.type = showing ? 'password' : 'text';
+      toggleBtn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+      toggleBtn.innerHTML = showing
+        ? `<i class="fa-solid fa-eye" aria-hidden="true"></i>`
+        : `<i class="fa-solid fa-eye-slash" aria-hidden="true"></i>`;
+    });
+
+    pinForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const entered = String(pinInput.value || '').trim();
+      errorBox.classList.add('hidden');
+
+      try {
+        const ok = await dataService.verifyAdminPin(entered);
+        if (!ok) {
+          errorBox.textContent = 'PIN salah. Periksa kembali kode 4 digit Anda.';
+          errorBox.classList.remove('hidden');
+          pinInput.focus();
+          return;
+        }
+        onPinSuccess(entered);
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.remove('hidden');
+      }
+    });
+    return;
+  }
+
+  container.querySelector('#admin-logout-btn')?.addEventListener('click', onLogout);
+
+  container.querySelectorAll('[data-admin-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => onChangeTab(btn.getAttribute('data-admin-tab')));
+  });
+
+  // Tab: Kas & WL
+  container.querySelectorAll('[data-toggle-pay]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const regId = btn.getAttribute('data-toggle-pay');
+      const currentlyPaid = btn.getAttribute('data-current-paid') === 'true';
+      const amtInput = container.querySelector(`#pay-amt-${regId}`);
+      const amount = Number(amtInput?.value || 0);
+      try {
+        await dataService.updatePayment(adminPin, regId, !currentlyPaid, amount);
+        onNotify('Status iuran diperbarui.');
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-save-pay]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const regId = btn.getAttribute('data-save-pay');
+      const amtInput = container.querySelector(`#pay-amt-${regId}`);
+      const payBtn = container.querySelector(`[data-toggle-pay="${regId}"]`);
+      const isPaid = payBtn?.getAttribute('data-current-paid') === 'true';
+      const amount = Number(amtInput?.value || 0);
+      try {
+        await dataService.updatePayment(adminPin, regId, isPaid, amount);
+        onNotify('Nominal iuran tersimpan.');
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-promote-wl]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await dataService.promoteWl(adminPin, btn.getAttribute('data-promote-wl'));
+        onNotify('Pemain Waiting List berhasil dipromosikan.');
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-remove-reg]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await dataService.removeRegistration(adminPin, btn.getAttribute('data-remove-reg'));
+        onNotify('Pendaftar dihapus dari daftar.');
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  // Tab: Teams
+  container.querySelector('#shuffle-teams-btn')?.addEventListener('click', async () => {
+    if (!state.activeEvent) return;
+    const assigned = assignBalancedTeams(state.registrations, state.activeEvent.active_jerseys);
+    try {
+      await dataService.assignTeams(adminPin, state.activeEvent.id, assigned);
+      onSetSwapSource(null);
+      onNotify('Pembagian tim berimbang berhasil disimpan.');
+      await onRefresh();
+    } catch (err) {
+      onNotify(err.message, true);
+    }
+  });
+
+  container.querySelectorAll('[data-swap-player]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const clickedId = btn.getAttribute('data-swap-player');
+      if (!swapSourceId) {
+        onSetSwapSource(clickedId);
+        return;
+      }
+      if (swapSourceId === clickedId) {
+        onSetSwapSource(null);
+        return;
+      }
+
+      const swapped = swapPlayerSlots(state.registrations, swapSourceId, clickedId).filter(
+        (r) => r.id === swapSourceId || r.id === clickedId
+      );
+      try {
+        await dataService.assignTeams(adminPin, state.activeEvent.id, swapped);
+        onSetSwapSource(null);
+        onNotify('Posisi kedua pemain berhasil ditukar.');
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  // Tab: Matches & Timer
+  container.querySelector('#generate-schedule-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.activeEvent) return;
+    const fd = new FormData(e.target);
+    const duration = Number(fd.get('duration_minutes') || 15);
+    const fixtures = generateSchedule(
+      state.activeEvent.active_jerseys,
+      state.activeEvent.match_format,
+      duration
+    );
+    try {
+      await dataService.generateMatches(adminPin, state.activeEvent.id, fixtures);
+      onNotify('Jadwal pertandingan berhasil dibuat.');
+      await onRefresh();
+    } catch (err) {
+      onNotify(err.message, true);
+    }
+  });
+
+  container.querySelectorAll('[data-match-status]').forEach((select) => {
+    select.addEventListener('change', async (e) => {
+      try {
+        await dataService.updateMatchStatus(
+          adminPin,
+          select.getAttribute('data-match-status'),
+          e.target.value
+        );
+        onNotify('Status pertandingan diperbarui.');
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-timer-action]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const action = btn.getAttribute('data-timer-action');
+      const matchId = btn.getAttribute('data-match-id');
+      try {
+        await dataService.controlMatchTimer(adminPin, matchId, action);
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-goal-form]').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const matchId = form.getAttribute('data-goal-form');
+      const fd = new FormData(form);
+      const teamName = String(fd.get('team_name'));
+      const playerId = String(fd.get('player_id'));
+      const isOwnGoal = fd.get('is_own_goal') === 'on';
+      try {
+        await dataService.recordGoal(adminPin, matchId, playerId, teamName, isOwnGoal);
+        onNotify('Gol berhasil dicatat.');
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-delete-goal]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await dataService.deleteGoal(adminPin, btn.getAttribute('data-delete-goal'));
+        onNotify('Gol dihapus dan skor disesuaikan.');
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  // Tab: Event Form
+  const eventForm = container.querySelector('#admin-event-form');
+  if (eventForm) {
+    const submitEvent = async (createNew = false) => {
+      const fd = new FormData(eventForm);
+      const teamCount = Number(fd.get('team_count'));
+      const jerseys = fd.getAll('active_jerseys').map(String);
+      if (jerseys.length !== teamCount) {
+        onNotify(`Pilih tepat ${teamCount} warna jersey sesuai jumlah tim.`, true);
+        return;
+      }
+
+      const payload = {
+        id: createNew ? null : fd.get('event_id') || null,
+        title: String(fd.get('title')).trim(),
+        event_date: String(fd.get('event_date')),
+        venue: String(fd.get('venue')).trim(),
+        team_count: teamCount,
+        active_jerseys: jerseys,
+        match_format: String(fd.get('match_format')),
+        status: String(fd.get('status')),
+      };
+
+      try {
+        await dataService.upsertEvent(adminPin, payload);
+        onNotify(createNew ? 'Event baru berhasil dibuat.' : 'Pengaturan event diperbarui.');
+        await onRefresh(true);
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    };
+
+    eventForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitEvent(false);
+    });
+
+    container.querySelector('#create-new-event-btn')?.addEventListener('click', () => {
+      submitEvent(true);
+    });
+  }
+}

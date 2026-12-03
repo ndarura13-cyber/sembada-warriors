@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@import "@fortawesome/fontawesome-free/css/all.min.css";
+
+@layer base {
+  :root {
+    --sw-green: #1e4d2b;
+    --sw-green-dark: #14331c;
+    --sw-green-stripe: #225432;
+    --sw-gold: #cfa259;
+    --sw-gold-dark: #b5883e;
+    --sw-canvas: #f4f5f3;
+    --sw-pastel-sage: #ebf3ed;
+    --sw-pastel-cream: #f9f3e6;
+    --sw-pastel-rose: #fcecee;
+    --sw-pastel-sky: #eaf2fa;
+    --sw-pastel-slate: #eef1f4;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid #cfa259;
+    outline-offset: 2px;
+  }
+}
+
+/* Native modal dialog scroll-chaining prevention */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgb(15 23 18 / 0.55);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Mobile navigation drawer */
+dialog.mobile-drawer {
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  max-width: min(20rem, 84dvw);
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  background: var(--sw-green);
+  color: #ffffff;
+}
+
+/* Pitch turf stripes & crisp line markings */
+.pitch-surface {
+  background-color: #1e4d2b;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    #1e4d2b 0,
+    #1e4d2b 10%,
+    #235933 10%,
+    #235933 20%
+  );
+}
+
+/* High-contrast active tab underline indicator (WCAG non-color cue) */
+.nav-tab-active {
+  background-color: #cfa259;
+  color: #14331c;
+  border-bottom: 3px solid #ffffff;
+}
+
+.jersey-tab-active {
+  background-color: #1e4d2b;
+  color: #ffffff;
+  border-bottom: 3px solid #cfa259;
+}
+
+/* Prevent horizontal overflow on small screens */
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}

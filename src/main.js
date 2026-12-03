@@ -29,6 +29,8 @@ const appState = {
     goals: [],
     topScorers: [],
   },
+  loading: true,
+  loadError: null,
   toast: null,
 };
 
@@ -75,6 +77,10 @@ function renderToast() {
 
 async function loadState(resetEventSelection = false) {
   if (resetEventSelection) appState.selectedEventId = null;
+  appState.loading = true;
+  appState.loadError = null;
+  render();
+
   try {
     const nextData = await dataService.fetchAppState(appState.selectedEventId);
     appState.data = nextData;
@@ -85,9 +91,13 @@ async function loadState(resetEventSelection = false) {
         appState.selectedTeam = jerseys[0] || 'Merah';
       }
     }
+    appState.loading = false;
     render();
   } catch (err) {
-    showToast(`Gagal memuat data: ${err.message}`, true);
+    appState.loading = false;
+    appState.loadError = err?.message || 'Gagal memuat data dari Supabase.';
+    render();
+    showToast(`Gagal memuat data: ${appState.loadError}`, true);
   }
 }
 
@@ -131,7 +141,28 @@ function render() {
       })}
 
       <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6">
-        ${pageHtml}
+        ${
+          appState.loading && !appState.data.activeEvent
+            ? `<div class="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-10 text-sm font-semibold text-[#1E4D2B] shadow-sm">
+                 <i class="fa-solid fa-spinner fa-spin mr-2.5 text-base" aria-hidden="true"></i>
+                 <span>Memuat data dari Supabase...</span>
+               </div>`
+            : appState.loadError && !appState.data.activeEvent
+              ? `<div role="alert" class="mx-auto max-w-xl rounded-2xl border border-[#F4C7CD] bg-[#FCECEE] p-6 text-center shadow-sm">
+                   <i class="fa-solid fa-circle-exclamation text-2xl text-[#881337]" aria-hidden="true"></i>
+                   <h1 class="mt-2 text-base font-extrabold text-[#881337]">Gagal Terhubung ke Supabase</h1>
+                   <p class="mt-1 text-xs font-medium text-[#881337]">${escapeHtml(appState.loadError)}</p>
+                   <button
+                     type="button"
+                     id="retry-load-btn"
+                     class="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#1E4D2B] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]"
+                   >
+                     <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                     <span>Muat Ulang</span>
+                   </button>
+                 </div>`
+              : pageHtml
+        }
       </main>
 
       <div id="toast-host" class="fixed right-4 bottom-4 z-40 max-w-sm"></div>
@@ -143,6 +174,10 @@ function render() {
 }
 
 function bindEvents(root) {
+  root.querySelector('#retry-load-btn')?.addEventListener('click', () => {
+    loadState();
+  });
+
   bindNavbarEvents(root, {
     onNavigate: (target) => {
       if (!VALID_ROUTES.includes(target)) return;

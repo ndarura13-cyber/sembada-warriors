@@ -2,7 +2,10 @@
 import { describe, it, expect } from 'vitest';
 import { renderNavbar } from '../src/components/navbar.js';
 import { renderStartingXiCard } from '../src/components/startingXiCard.js';
+import { renderDashboardView } from '../src/views/dashboardView.js';
 import { renderOpenListView } from '../src/views/openListView.js';
+import { renderStartingXiView } from '../src/views/startingXiView.js';
+import { renderTopSkorView } from '../src/views/topSkorView.js';
 import { renderAdminView } from '../src/views/adminView.js';
 
 function buildSampleState() {
@@ -141,5 +144,24 @@ describe('UI rendering & constraints', () => {
     expect(EMOJI_REGEX.test(unlockedHtml)).toBe(false);
     expect(unlockedHtml).toContain('data-timer-action="start"');
     expect(unlockedHtml).toContain('data-timer-clock');
+  });
+
+  it('renders all views safely when activeEvent is null (empty database)', () => {
+    const emptyState = {
+      events: [],
+      activeEvent: null,
+      players: [],
+      registrations: [],
+      matches: [],
+      goals: [],
+      topScorers: [],
+    };
+    expect(() => renderDashboardView({ state: emptyState, selectedTeam: null })).not.toThrow();
+    expect(() => renderOpenListView({ state: emptyState })).not.toThrow();
+    expect(() => renderStartingXiView({ state: emptyState, selectedTeam: null })).not.toThrow();
+    expect(() => renderTopSkorView({ state: emptyState, selectedYear: 2026 })).not.toThrow();
+    expect(() =>
+      renderAdminView({ state: emptyState, adminPin: '1928', adminTab: 'event', swapSourceId: null })
+    ).not.toThrow();
   });
 });

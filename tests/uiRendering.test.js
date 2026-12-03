@@ -93,6 +93,8 @@ describe('UI rendering & constraints', () => {
     });
 
     expect(EMOJI_REGEX.test(html)).toBe(false);
+    expect(html).toContain('Open List');
+    expect(html).not.toContain('Live Sync');
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const activeLink = doc.querySelector('nav a[aria-current="page"]');
     expect(activeLink).not.toBeNull();
@@ -111,7 +113,8 @@ describe('UI rendering & constraints', () => {
     expect(EMOJI_REGEX.test(html)).toBe(false);
     expect(html).toContain('fa-solid fa-shirt');
     expect(html).toContain('Download Line-Up (PNG)');
-    expect(html).toContain('TIM Merah');
+    expect(html).toContain('Merah');
+    expect(html).not.toContain('TIM Merah');
   });
 
   it('renders Open List registration form with datalist verification and zero emoticons', () => {
@@ -142,8 +145,17 @@ describe('UI rendering & constraints', () => {
       swapSourceId: null,
     });
     expect(EMOJI_REGEX.test(unlockedHtml)).toBe(false);
+    expect(unlockedHtml).toContain('grid-cols-2');
     expect(unlockedHtml).toContain('data-timer-action="start"');
     expect(unlockedHtml).toContain('data-timer-clock');
+
+    const eventHtml = renderAdminView({
+      state,
+      adminPin: '1928',
+      adminTab: 'event',
+      swapSourceId: null,
+    });
+    expect(eventHtml).toContain('data-delete-event-open');
   });
 
   it('renders all views safely when activeEvent is null (empty database)', () => {

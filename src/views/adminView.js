@@ -73,41 +73,55 @@ export function renderAdminView({ state, adminPin, adminTab, swapSourceId }) {
     `;
   }
 
-  const { activeEvent, registrations, matches, goals } = state;
+  const { activeEvent, events = [], registrations, matches, goals } = state;
 
   return `
     <div class="space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Menu Admin">
-          ${ADMIN_TABS.map((tab) => {
-            const active = adminTab === tab.id;
-            return `
-              <button
-                type="button"
-                role="tab"
-                data-admin-tab="${tab.id}"
-                aria-selected="${active ? 'true' : 'false'}"
-                class="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold uppercase tracking-wide transition-colors sm:text-sm ${
-                  active
-                    ? 'bg-[#1E4D2B] text-white border-b-2 border-[#CFA259]'
-                    : 'bg-[#F4F5F3] text-slate-700 hover:bg-[#EBF3ED]'
-                }"
-              >
-                <i class="${tab.icon}" aria-hidden="true"></i>
-                <span>${tab.label}</span>
-              </button>
-            `;
-          }).join('')}
+      <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#EBF3ED] text-[#1E4D2B]">
+            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          </span>
+          <div>
+            <h1 class="text-sm font-extrabold text-[#1E4D2B] uppercase sm:text-base">Panel Admin</h1>
+            <p class="text-[11px] text-slate-500">Pilih menu pengelolaan di bawah</p>
+          </div>
         </div>
 
         <button
           type="button"
           id="admin-logout-btn"
-          class="inline-flex items-center gap-1.5 rounded-xl border border-[#F4C7CD] bg-[#FCECEE] px-3 py-2 text-xs font-bold text-[#881337] hover:bg-[#F9D8DD]"
+          class="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#F4C7CD] bg-[#FCECEE] px-3 py-2 text-xs font-bold text-[#881337] hover:bg-[#F9D8DD]"
         >
           <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
           <span>Kunci Panel</span>
         </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4" role="tablist" aria-label="Menu Admin">
+        ${ADMIN_TABS.map((tab) => {
+          const active = adminTab === tab.id;
+          return `
+            <button
+              type="button"
+              role="tab"
+              data-admin-tab="${tab.id}"
+              aria-selected="${active ? 'true' : 'false'}"
+              class="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border p-3.5 text-center shadow-xs transition-all sm:p-4 ${
+                active
+                  ? 'border-[#CFA259] bg-[#1E4D2B] text-white ring-2 ring-[#CFA259]/40'
+                  : 'border-slate-200 bg-white text-slate-800 hover:border-[#1E4D2B]/40 hover:bg-[#EBF3ED]/60'
+              }"
+            >
+              <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl ${
+                active ? 'bg-[#CFA259] text-[#14331C]' : 'bg-[#EBF3ED] text-[#1E4D2B]'
+              }">
+                <i class="${tab.icon} text-sm" aria-hidden="true"></i>
+              </span>
+              <span class="text-xs font-extrabold uppercase tracking-wide sm:text-sm">${tab.label}</span>
+            </button>
+          `;
+        }).join('')}
       </div>
 
       ${
@@ -117,7 +131,7 @@ export function renderAdminView({ state, adminPin, adminTab, swapSourceId }) {
             ? renderAdminTeamsTab({ activeEvent, registrations, swapSourceId })
             : adminTab === 'matches'
               ? renderAdminMatchesTab({ activeEvent, registrations, matches, goals })
-              : renderAdminEventTab({ activeEvent })
+              : renderAdminEventTab({ activeEvent, events })
       }
     </div>
   `;
@@ -170,7 +184,7 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                           </span>
                           <div>
                             <p class="text-sm font-bold text-slate-900">${escapeHtml(name)}</p>
-                            <p class="text-[11px] text-slate-500">Tim: ${escapeHtml(reg.assigned_team || 'Belum dibagi')}</p>
+                            <p class="text-[11px] text-slate-500">Jersey: ${escapeHtml(reg.assigned_team || 'Belum dibagi')}</p>
                           </div>
                         </div>
 
@@ -315,7 +329,7 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
                 >
                   <span class="flex items-center gap-2 text-sm font-extrabold uppercase">
                     <i class="fa-solid fa-shirt" style="color: ${style.jerseyHex};" aria-hidden="true"></i>
-                    <span>Tim ${escapeHtml(jersey)}</span>
+                    <span>${escapeHtml(jersey)}</span>
                   </span>
                   <span class="text-xs font-bold">${players.length}/11</span>
                 </div>
@@ -563,18 +577,23 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
   `;
 }
 
-function renderAdminEventTab({ activeEvent }) {
+function renderAdminEventTab({ activeEvent, events = [] }) {
   const isEdit = Boolean(activeEvent);
   const selectedJerseys = activeEvent?.active_jerseys || ['Merah', 'Biru', 'Hitam'];
 
   return `
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-      <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 class="border-b border-slate-100 pb-3 text-sm font-extrabold text-[#1E4D2B] uppercase">
-          ${isEdit ? 'Edit Event Aktif' : 'Buat Event Baru'}
-        </h2>
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 lg:col-span-8">
+        <div class="border-b border-slate-100 pb-3">
+          <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase sm:text-base">
+            ${isEdit ? 'Ubah Pengaturan Event' : 'Buat Event Baru'}
+          </h2>
+          <p class="mt-0.5 text-xs text-slate-500">
+            Atur jadwal, lapangan, jumlah tim, warna jersey aktif, dan status pendaftaran.
+          </p>
+        </div>
 
-        <form id="admin-event-form" class="mt-4 space-y-3.5" data-mode="edit">
+        <form id="admin-event-form" class="mt-4 space-y-4" data-mode="edit">
           <input type="hidden" name="event_id" value="${escapeHtml(activeEvent?.id || '')}" />
 
           <div>
@@ -585,11 +604,11 @@ function renderAdminEventTab({ activeEvent }) {
               name="title"
               required
               value="${escapeHtml(activeEvent?.title || 'Sembada Warrior #16')}"
-              class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+              class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
             />
           </div>
 
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <label for="evt-date" class="block text-xs font-bold text-slate-700">Tanggal</label>
               <input
@@ -598,7 +617,7 @@ function renderAdminEventTab({ activeEvent }) {
                 name="event_date"
                 required
                 value="${escapeHtml(activeEvent?.event_date || new Date().toISOString().slice(0, 10))}"
-                class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+                class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
               />
             </div>
 
@@ -610,15 +629,15 @@ function renderAdminEventTab({ activeEvent }) {
                 name="venue"
                 required
                 value="${escapeHtml(activeEvent?.venue || 'Stadion Mini Maguwoharjo')}"
-                class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+                class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
               />
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             <div>
               <label for="evt-teams" class="block text-xs font-bold text-slate-700">Jumlah Tim</label>
-              <select id="evt-teams" name="team_count" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+              <select id="evt-teams" name="team_count" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900">
                 <option value="2" ${activeEvent?.team_count === 2 ? 'selected' : ''}>2 Tim (22)</option>
                 <option value="3" ${!activeEvent || activeEvent?.team_count === 3 ? 'selected' : ''}>3 Tim (33)</option>
                 <option value="4" ${activeEvent?.team_count === 4 ? 'selected' : ''}>4 Tim (44)</option>
@@ -627,7 +646,7 @@ function renderAdminEventTab({ activeEvent }) {
 
             <div>
               <label for="evt-format" class="block text-xs font-bold text-slate-700">Format Laga</label>
-              <select id="evt-format" name="match_format" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+              <select id="evt-format" name="match_format" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900">
                 <option value="round_robin" ${activeEvent?.match_format !== 'knockout' ? 'selected' : ''}>Round Robin</option>
                 <option value="knockout" ${activeEvent?.match_format === 'knockout' ? 'selected' : ''}>Knockout (4 Tim)</option>
               </select>
@@ -635,24 +654,24 @@ function renderAdminEventTab({ activeEvent }) {
 
             <div>
               <label for="evt-status" class="block text-xs font-bold text-slate-700">Status</label>
-              <select id="evt-status" name="status" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
-                <option value="open" ${activeEvent?.status === 'open' ? 'selected' : ''}>Open</option>
-                <option value="ongoing" ${activeEvent?.status === 'ongoing' ? 'selected' : ''}>Ongoing</option>
-                <option value="finished" ${activeEvent?.status === 'finished' ? 'selected' : ''}>Finished</option>
+              <select id="evt-status" name="status" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900">
+                <option value="open" ${activeEvent?.status === 'open' ? 'selected' : ''}>Open List</option>
+                <option value="ongoing" ${activeEvent?.status === 'ongoing' ? 'selected' : ''}>Berlangsung</option>
+                <option value="finished" ${activeEvent?.status === 'finished' ? 'selected' : ''}>Selesai</option>
               </select>
             </div>
           </div>
 
           <fieldset>
             <legend class="text-xs font-bold text-slate-700">Warna Jersey Aktif (pilih sesuai jumlah tim)</legend>
-            <div class="mt-2 grid grid-cols-3 gap-2">
+            <div class="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               ${JERSEY_INVENTORY.map((jersey) => {
                 const checked = selectedJerseys.includes(jersey);
                 const style = getJerseyStyle(jersey);
                 return `
-                  <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-bold has-[:checked]:border-[#1E4D2B] has-[:checked]:bg-[#EBF3ED]">
-                    <input type="checkbox" name="active_jerseys" value="${jersey}" ${checked ? 'checked' : ''} class="accent-[#1E4D2B]" />
-                    <span class="h-3 w-3 rounded-full border border-black/20" style="background-color: ${style.jerseyHex};"></span>
+                  <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-bold has-[:checked]:border-[#1E4D2B] has-[:checked]:bg-[#EBF3ED]">
+                    <input type="checkbox" name="active_jerseys" value="${jersey}" ${checked ? 'checked' : ''} class="h-4 w-4 accent-[#1E4D2B]" />
+                    <span class="h-3 w-3 shrink-0 rounded-full border border-black/20" style="background-color: ${style.jerseyHex};"></span>
                     <span>${jersey}</span>
                   </label>
                 `;
@@ -660,28 +679,95 @@ function renderAdminEventTab({ activeEvent }) {
             </div>
           </fieldset>
 
-          <div class="flex flex-wrap gap-2 pt-1">
+          <div class="flex flex-col gap-2.5 pt-2 sm:flex-row">
             <button
               type="submit"
-              class="flex-1 rounded-xl bg-[#1E4D2B] px-4 py-2.5 text-sm font-extrabold text-white hover:bg-[#14331C]"
+              class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1E4D2B] px-4 py-3 text-sm font-extrabold text-white hover:bg-[#14331C]"
             >
-              Simpan Perubahan Event
+              <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+              <span>${isEdit ? 'Simpan Perubahan' : 'Buat Event Baru'}</span>
             </button>
             ${
               isEdit
                 ? `<button
                      type="button"
                      id="create-new-event-btn"
-                     class="rounded-xl bg-[#CFA259] px-4 py-2.5 text-sm font-extrabold text-[#14331C] hover:bg-[#BE9147]"
+                     class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#CFA259] px-4 py-3 text-sm font-extrabold text-[#14331C] hover:bg-[#BE9147]"
                    >
-                     Buat Sebagai Event Baru
+                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                     <span>Buat Sebagai Event Baru</span>
                    </button>`
                 : ''
             }
           </div>
         </form>
       </section>
+
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:col-span-4">
+        <div class="border-b border-slate-100 pb-3">
+          <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">Daftar & Hapus Event</h2>
+          <p class="mt-0.5 text-xs text-slate-500">Menghapus event akan menghapus pendaftar, jadwal, dan gol terkait.</p>
+        </div>
+
+        <ul class="mt-3 divide-y divide-slate-100">
+          ${
+            events.length === 0
+              ? `<li class="py-6 text-center text-xs text-slate-500">Belum ada event tersimpan.</li>`
+              : events
+                  .map((evt) => {
+                    const isCurrent = activeEvent?.id === evt.id;
+                    return `
+                      <li class="flex items-center justify-between gap-2 py-2.5">
+                        <div class="min-w-0">
+                          <p class="truncate text-sm font-bold text-slate-900">
+                            ${escapeHtml(evt.title)}
+                            ${
+                              isCurrent
+                                ? `<span class="ml-1 rounded bg-[#EBF3ED] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1E4D2B]">Aktif</span>`
+                                : ''
+                            }
+                          </p>
+                          <p class="text-[11px] text-slate-500">${escapeHtml(evt.event_date)} • ${escapeHtml(evt.status)}</p>
+                        </div>
+                        <button
+                          type="button"
+                          data-delete-event-open="${escapeHtml(evt.id)}"
+                          data-delete-event-title="${escapeHtml(evt.title)}"
+                          class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#F4C7CD] bg-[#FCECEE] px-2.5 py-1.5 text-xs font-bold text-[#881337] hover:bg-[#F9D8DD]"
+                        >
+                          <i class="fa-solid fa-trash text-[11px]" aria-hidden="true"></i>
+                          <span>Hapus</span>
+                        </button>
+                      </li>
+                    `;
+                  })
+                  .join('')
+          }
+        </ul>
+      </section>
     </div>
+
+    <dialog id="delete-event-dialog" aria-labelledby="delete-event-title" class="m-auto w-[min(92dvw,26rem)] rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+      <h3 id="delete-event-title" class="text-base font-extrabold text-[#881337]">Hapus Event?</h3>
+      <p id="delete-event-message" class="mt-2 text-xs font-medium text-slate-600"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button
+          type="button"
+          id="delete-event-cancel"
+          autofocus
+          class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+        >
+          Batal
+        </button>
+        <button
+          type="button"
+          id="delete-event-confirm"
+          class="rounded-xl bg-[#B91C1C] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#991B1B]"
+        >
+          Ya, Hapus Event
+        </button>
+      </div>
+    </dialog>
   `;
 }
 
@@ -950,4 +1036,39 @@ export function bindAdminEvents(
       submitEvent(true);
     });
   }
+
+  const deleteDialog = container.querySelector('#delete-event-dialog');
+  const deleteMsg = container.querySelector('#delete-event-message');
+  const deleteCancelBtn = container.querySelector('#delete-event-cancel');
+  const deleteConfirmBtn = container.querySelector('#delete-event-confirm');
+  let pendingDeleteEventId = null;
+
+  container.querySelectorAll('[data-delete-event-open]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      pendingDeleteEventId = btn.getAttribute('data-delete-event-open');
+      const title = btn.getAttribute('data-delete-event-title') || 'event ini';
+      if (deleteMsg) {
+        deleteMsg.textContent = `Anda yakin ingin menghapus "${title}"? Seluruh pendaftar, jadwal, dan catatan gol di event ini akan ikut terhapus.`;
+      }
+      deleteDialog?.showModal();
+    });
+  });
+
+  deleteCancelBtn?.addEventListener('click', () => {
+    pendingDeleteEventId = null;
+    deleteDialog?.close();
+  });
+
+  deleteConfirmBtn?.addEventListener('click', async () => {
+    if (!pendingDeleteEventId) return;
+    try {
+      await dataService.deleteEvent(adminPin, pendingDeleteEventId);
+      deleteDialog?.close();
+      pendingDeleteEventId = null;
+      onNotify('Event berhasil dihapus.');
+      await onRefresh(true);
+    } catch (err) {
+      onNotify(err.message, true);
+    }
+  });
 }

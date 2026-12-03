@@ -26,7 +26,7 @@ export function renderStartingXiView({ state, selectedTeam }) {
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
             <h2 class="text-base font-extrabold text-[#1E4D2B] uppercase">
-              Skuad Tim ${escapeHtml(currentTeam)}
+              Skuad ${escapeHtml(currentTeam)}
             </h2>
             <p class="text-xs text-slate-500">Susunan pemain formasi 4-3-3</p>
           </div>

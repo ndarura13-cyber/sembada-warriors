@@ -13,28 +13,28 @@ export function renderNavbar({ currentRoute, events, activeEvent }) {
 
   return `
     <header class="sticky top-0 z-30 bg-[#1E4D2B] text-white shadow-md">
-      <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <div class="flex items-center gap-3">
+      <div class="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
+        <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <button
             type="button"
             id="mobile-menu-open"
-            class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 text-white hover:bg-white/10 lg:hidden"
+            class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/20 text-white hover:bg-white/10 sm:h-10 sm:w-10 lg:hidden"
             aria-label="Buka menu navigasi"
             aria-controls="mobile-nav-drawer"
             aria-expanded="false"
           >
-            <i class="fa-solid fa-bars text-lg" aria-hidden="true"></i>
+            <i class="fa-solid fa-bars text-base sm:text-lg" aria-hidden="true"></i>
           </button>
 
-          <a href="#dashboard" data-nav="dashboard" class="flex items-center gap-3 rounded-lg focus-visible:outline-none">
+          <a href="#dashboard" data-nav="dashboard" class="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline-none sm:gap-3">
             <img
               src="/logo.png"
               alt="Logo Sembada Warrior"
-              class="h-11 w-11 rounded-full border-2 border-[#CFA259] bg-white object-cover shadow-sm"
+              class="h-9 w-9 shrink-0 rounded-full border-2 border-[#CFA259] bg-white object-cover shadow-sm sm:h-11 sm:w-11"
             />
-            <div class="leading-tight">
-              <span class="block text-base font-extrabold tracking-wide text-white sm:text-lg">SEMBADA</span>
-              <span class="block text-sm font-bold tracking-wider text-[#CFA259] sm:text-base">WARRIOR</span>
+            <div class="min-w-0 leading-tight">
+              <span class="block truncate text-sm font-extrabold tracking-wide text-white sm:text-lg">SEMBADA</span>
+              <span class="block truncate text-xs font-bold tracking-wider text-[#CFA259] sm:text-base">WARRIOR</span>
             </div>
           </a>
         </div>
@@ -64,10 +64,10 @@ export function renderNavbar({ currentRoute, events, activeEvent }) {
           </ul>
         </nav>
 
-        <div class="flex items-center gap-2">
-          <span class="hidden rounded-full border border-[#BFE0C8] bg-[#EBF3ED] px-2.5 py-1 text-xs font-semibold text-[#1E4D2B] sm:inline-flex items-center gap-1.5">
-            <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-            <span>Live Sync</span>
+        <div class="flex shrink-0 items-center">
+          <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-extrabold shadow-xs sm:px-3 sm:text-xs ${statusMeta.classes}">
+            <i class="fa-solid fa-circle text-[7px]" aria-hidden="true"></i>
+            <span>${escapeHtml(statusMeta.label)}</span>
           </span>
         </div>
       </div>
@@ -75,28 +75,26 @@ export function renderNavbar({ currentRoute, events, activeEvent }) {
       ${
         activeEvent
           ? `<div class="border-t border-white/15 bg-[#14331C] text-xs text-[#EBF3ED]">
-               <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
-                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-                   <span class="inline-flex items-center gap-1.5 font-semibold text-white">
+               <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3 py-2 sm:px-6">
+                 <div class="flex min-w-0 items-center gap-3 overflow-hidden">
+                   <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-semibold text-white">
                      <i class="fa-regular fa-calendar text-[#CFA259]" aria-hidden="true"></i>
                      <span>${escapeHtml(formatEventDate(activeEvent.event_date))}</span>
                    </span>
-                   <span class="inline-flex items-center gap-1.5">
-                     <i class="fa-solid fa-location-dot text-[#CFA259]" aria-hidden="true"></i>
-                     <span>${escapeHtml(activeEvent.venue)}</span>
-                   </span>
-                   <span class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusMeta.classes}">
-                     ${escapeHtml(statusMeta.label)}
+                   <span class="inline-flex min-w-0 items-center gap-1.5">
+                     <i class="fa-solid fa-location-dot shrink-0 text-[#CFA259]" aria-hidden="true"></i>
+                     <span class="truncate">${escapeHtml(activeEvent.venue)}</span>
                    </span>
                  </div>
 
                  ${
                    events.length > 1
-                     ? `<div class="flex items-center gap-2">
-                          <label for="global-event-select" class="text-[#CFA259] font-medium">Event:</label>
+                     ? `<div class="flex shrink-0 items-center gap-1.5">
+                          <label for="global-event-select" class="hidden text-[#CFA259] font-medium sm:inline">Event:</label>
                           <select
                             id="global-event-select"
-                            class="rounded-md border border-white/25 bg-[#1E4D2B] px-2.5 py-1 text-xs font-semibold text-white"
+                            aria-label="Pilih event"
+                            class="max-w-[140px] truncate rounded-md border border-white/25 bg-[#1E4D2B] px-2 py-1 text-xs font-semibold text-white sm:max-w-none sm:px-2.5"
                           >
                             ${events
                               .map(

@@ -134,6 +134,16 @@ export const dataService = {
     return true;
   },
 
+  async deleteEvent(pin, eventId) {
+    const client = requireSupabase();
+    const { error } = await client.rpc('admin_delete_event', {
+      p_pin: pin,
+      p_event_id: eventId,
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  },
+
   async updatePayment(pin, regId, paymentStatus, paymentAmount) {
     const client = requireSupabase();
     const { error } = await client.rpc('admin_update_payment', {

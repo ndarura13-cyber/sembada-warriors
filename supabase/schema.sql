@@ -619,6 +619,22 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION admin_delete_event(
+  p_pin TEXT,
+  p_event_id UUID
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM _assert_admin_pin(p_pin);
+  DELETE FROM events WHERE id = p_event_id;
+  RETURN TRUE;
+END;
+$$;
+
 -- 8. Realtime Publication
 DO $$
 BEGIN
@@ -652,3 +668,4 @@ GRANT EXECUTE ON FUNCTION admin_control_match_timer(TEXT, UUID, TEXT, INT2) TO a
 GRANT EXECUTE ON FUNCTION admin_record_goal(TEXT, UUID, UUID, TEXT, BOOLEAN) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_delete_goal(TEXT, UUID) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_change_pin(TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_delete_event(TEXT, UUID) TO anon, authenticated;

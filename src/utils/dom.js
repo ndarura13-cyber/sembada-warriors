@@ -28,12 +28,12 @@ export function getStatusBadgeMeta(status) {
   switch (status) {
     case 'open':
       return {
-        label: 'Pendaftaran Dibuka',
+        label: 'Open List',
         classes: 'bg-[#EBF3ED] text-[#1E4D2B] border-[#BFE0C8]',
       };
     case 'ongoing':
       return {
-        label: 'Sedang Berlangsung',
+        label: 'Berlangsung',
         classes: 'bg-[#F9F3E6] text-[#78350F] border-[#EAD5A8]',
       };
     case 'finished':
@@ -43,7 +43,7 @@ export function getStatusBadgeMeta(status) {
       };
     default:
       return {
-        label: status || '-',
+        label: 'Belum Ada Event',
         classes: 'bg-[#EEF1F4] text-[#334155] border-[#CBD5E1]',
       };
   }

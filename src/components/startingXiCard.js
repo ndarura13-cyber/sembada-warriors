@@ -59,7 +59,7 @@ export function renderStartingXiCard({ activeEvent, registrations, selectedTeam 
                   style="background-color: ${style.jerseyHex};"
                   aria-hidden="true"
                 ></span>
-                <span>TIM ${escapeHtml(jersey)}</span>
+                <span>${escapeHtml(jersey)}</span>
               </button>
             `;
           })
@@ -77,7 +77,7 @@ export function renderStartingXiCard({ activeEvent, registrations, selectedTeam 
             style="background-color: ${jerseyStyle.pastelBg}; border-color: ${jerseyStyle.pastelBorder}; color: ${jerseyStyle.pastelText};"
           >
             <i class="fa-solid fa-shirt text-[10px]" aria-hidden="true"></i>
-            <span>Tim ${escapeHtml(currentTeam)} (4-3-3)</span>
+            <span>${escapeHtml(currentTeam)} (4-3-3)</span>
           </span>
         </div>
 

@@ -15,7 +15,7 @@ const ADMIN_TABS = [
   { id: 'event', label: 'Pengaturan Event', icon: 'fa-solid fa-calendar-plus' },
 ];
 
-export function renderAdminView({ state, adminPin, adminTab, swapSourceId, mode }) {
+export function renderAdminView({ state, adminPin, adminTab, swapSourceId }) {
   if (!adminPin) {
     return `
       <div class="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -57,11 +57,6 @@ export function renderAdminView({ state, adminPin, adminTab, swapSourceId, mode 
                 <i class="fa-solid fa-eye" aria-hidden="true"></i>
               </button>
             </div>
-            ${
-              mode === 'demo'
-                ? `<p class="mt-1.5 text-xs font-medium text-slate-500">Mode Demo Lokal aktif: PIN bawaan adalah <span class="font-bold text-[#1E4D2B]">1928</span>.</p>`
-                : ''
-            }
           </div>
 
           <div id="admin-pin-error" role="alert" class="hidden rounded-xl border border-[#F4C7CD] bg-[#FCECEE] p-3 text-xs font-semibold text-[#881337]"></div>

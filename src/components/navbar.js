@@ -8,7 +8,7 @@ const NAV_ITEMS = [
   { id: 'admin', label: 'Admin Panel', icon: 'fa-solid fa-shield-halved' },
 ];
 
-export function renderNavbar({ currentRoute, events, activeEvent, mode }) {
+export function renderNavbar({ currentRoute, events, activeEvent }) {
   const statusMeta = getStatusBadgeMeta(activeEvent?.status);
 
   return `
@@ -65,17 +65,10 @@ export function renderNavbar({ currentRoute, events, activeEvent, mode }) {
         </nav>
 
         <div class="flex items-center gap-2">
-          ${
-            mode === 'demo'
-              ? `<span class="hidden rounded-full border border-[#EAD5A8] bg-[#F9F3E6] px-2.5 py-1 text-xs font-semibold text-[#78350F] sm:inline-flex items-center gap-1.5">
-                   <i class="fa-solid fa-database" aria-hidden="true"></i>
-                   <span>Mode Demo</span>
-                 </span>`
-              : `<span class="hidden rounded-full border border-[#BFE0C8] bg-[#EBF3ED] px-2.5 py-1 text-xs font-semibold text-[#1E4D2B] sm:inline-flex items-center gap-1.5">
-                   <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-                   <span>Live Sync</span>
-                 </span>`
-          }
+          <span class="hidden rounded-full border border-[#BFE0C8] bg-[#EBF3ED] px-2.5 py-1 text-xs font-semibold text-[#1E4D2B] sm:inline-flex items-center gap-1.5">
+            <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+            <span>Live Sync</span>
+          </span>
         </div>
       </div>
 

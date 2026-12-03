@@ -1,19 +1,14 @@
 import { POSITIONS, POSITION_META } from '../lib/constants.js';
 import { getPositionQuotas, splitRegistrations } from '../lib/quota.js';
-import {
-  findPlayerMatch,
-  loadPlayerProfile,
-  savePlayerProfile,
-} from '../lib/playerAutofill.js';
+import { findPlayerMatch } from '../lib/playerAutofill.js';
 import { renderOpenListSummaryCards } from '../components/openListCard.js';
 import { escapeHtml } from '../utils/dom.js';
 
 export function renderOpenListView({ state }) {
   const { activeEvent, registrations, players } = state;
-  const savedProfile = loadPlayerProfile();
   const quotas = activeEvent ? getPositionQuotas(activeEvent.team_count) : {};
   const { countsByPosition } = splitRegistrations(registrations);
-  const initialPos = savedProfile?.position || 'CM';
+  const initialPos = 'CM';
   const isEventOpen = activeEvent?.status === 'open';
 
   return `
@@ -43,24 +38,6 @@ export function renderOpenListView({ state }) {
                  </div>`
               : `
                 <form id="open-list-form" class="mt-4 space-y-4">
-                  ${
-                    savedProfile
-                      ? `<div class="flex items-center justify-between gap-2 rounded-xl border border-[#BFE0C8] bg-[#EBF3ED] px-3 py-2 text-xs text-[#1E4D2B]">
-                           <span class="font-semibold">
-                             <i class="fa-solid fa-bolt mr-1.5" aria-hidden="true"></i>
-                             Nama & posisi terisi otomatis dari perangkat Anda.
-                           </span>
-                           <button
-                             type="button"
-                             id="clear-autofill-btn"
-                             class="font-bold underline hover:text-[#14331C]"
-                           >
-                             Ganti Pemain
-                           </button>
-                         </div>`
-                      : ''
-                  }
-
                   <div>
                     <label for="player-name-input" class="block text-sm font-bold text-slate-800">
                       Nama Lengkap / Panggilan Lapangan <span class="text-[#B91C1C]" aria-hidden="true">*</span>
@@ -77,7 +54,7 @@ export function renderOpenListView({ state }) {
                       autocorrect="off"
                       spellcheck="false"
                       enterkeyhint="next"
-                      value="${escapeHtml(savedProfile?.name || '')}"
+                      value=""
                       placeholder="Contoh: Adit Pratama"
                       aria-describedby="player-verify-status"
                       class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-xs focus:border-[#1E4D2B] focus:outline-none"
@@ -168,7 +145,6 @@ export function bindOpenListEvents(container, { state, onRegister, onRefresh }) 
   const nameInput = form.querySelector('#player-name-input');
   const statusBox = form.querySelector('#player-verify-status');
   const suggestionsBox = form.querySelector('#player-suggestions-box');
-  const clearBtn = form.querySelector('#clear-autofill-btn');
   const feedbackEl = form.querySelector('#open-list-feedback');
   const submitBtn = form.querySelector('#open-list-submit-btn');
 
@@ -228,12 +204,6 @@ export function bindOpenListEvents(container, { state, onRegister, onRefresh }) 
   updateVerificationUI();
   nameInput.addEventListener('input', updateVerificationUI);
 
-  clearBtn?.addEventListener('click', () => {
-    nameInput.value = '';
-    nameInput.focus();
-    updateVerificationUI();
-  });
-
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const formData = new FormData(form);
@@ -252,7 +222,6 @@ export function bindOpenListEvents(container, { state, onRegister, onRefresh }) 
 
     try {
       const res = await onRegister(state.activeEvent.id, playerName, position);
-      savePlayerProfile({ name: res?.player?.name || playerName, position });
       const enteredWl = Boolean(res?.registration?.is_wl);
 
       feedbackEl.className = `rounded-xl border p-3 text-xs font-semibold ${

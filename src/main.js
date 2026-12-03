@@ -119,7 +119,6 @@ function render() {
       adminPin: appState.adminPin,
       adminTab: appState.adminTab,
       swapSourceId: appState.swapSourceId,
-      mode: dataService.mode,
     });
   }
 
@@ -129,7 +128,6 @@ function render() {
         currentRoute: appState.route,
         events: appState.data.events,
         activeEvent: appState.data.activeEvent,
-        mode: dataService.mode,
       })}
 
       <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6">

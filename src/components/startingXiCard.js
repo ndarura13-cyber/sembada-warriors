@@ -1,4 +1,4 @@
-import html2canvas from 'html2canvas';
+import html2canvas from 'html2canvas-pro';
 import { PITCH_COORDINATES, getJerseyStyle } from '../lib/constants.js';
 import { escapeHtml } from '../utils/dom.js';
 

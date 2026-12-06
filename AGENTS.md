@@ -1,0 +1,160 @@
+# AGENTS.md — Sembada Warrior
+
+> Panduan konteks untuk AI coding agent yang bekerja di repo ini.
+> Baca file ini terlebih dahulu sebelum menjelajahi seluruh folder.
+> Jika ada konflik antara dokumen ini dengan kode aktual, kode yang menang — lalu perbarui dokumen ini.
+
+## 1. Tentang aplikasi ini
+
+**Sembada Warrior** adalah aplikasi web manajemen event *fun football* (11v11 / formasi 4-3-3) berbahasa Indonesia (`<html lang="id">`, judul: "Sembada Warrior - Manajemen Fun Football").
+
+Fitur utamanya:
+
+- **Open List** — pendaftaran pemain per posisi dengan penguncian kuota, plus antrean *Waiting List* (WL) FIFO bila kuota penuh.
+- **Pembagian tim** — pengacakan/pembagian pemain yang berimbang per tim, dengan tim dibedakan warna jersey inventaris, lengkap dengan slot posisi di lapangan (Starting XI).
+- **Manajemen pertandingan** — jadwal per event (Trofeo round-robin untuk 2–3 tim, knockout untuk 4 tim), klasemen mini, timer pertandingan live, dan pencatatan gol.
+- **Iuran/kas** — pencatatan pembayaran per pendaftar dengan nominal fleksibel (bisa Rp 0/gratis).
+- **Top Skor** — rekap pencetak gol terbanyak per tahun (dihitung otomatis oleh view SQL `annual_top_scorers`).
+- **Ekspor Starting XI** — visualisasi formasi yang dapat diunduh sebagai gambar PNG.
+- **Panel Admin panitia** — dilindungi PIN 4 digit (tanpa login email/password).
+
+Tidak ada framework frontend dan tidak ada router library: ini SPA Vanilla JavaScript dengan hash routing yang di-render manual sebagai string HTML.
+
+## 2. Tech stack
+
+| Kebutuhan | Teknologi (versi dari `package.json`) |
+|---|---|
+| Build/dev server | Vite 6 (`"type": "module"`) |
+| Styling | Tailwind CSS 4 via `@tailwindcss/vite` (plugin di `vite.config.js`, `@import "tailwindcss"` di `src/styles/main.css`) |
+| Ikon | FontAwesome Free 6 (`@fortawesome/fontawesome-free`), class `fa-solid ...` |
+| Backend/database | Supabase (PostgreSQL + Realtime + RPC), client `@supabase/supabase-js` |
+| Ekspor gambar | `html2canvas-pro` (dipakai di `src/components/startingXiCard.js`) |
+| Testing | Vitest 3 + jsdom (konfigurasi test di `vite.config.js`: `environment: 'node'`, include `tests/**/*.test.js`) |
+
+## 3. Cara menjalankan
+
+```bash
+npm install
+cp .env.example .env   # lalu isi nilainya
+npm run dev            # dev server Vite
+npm run build          # production build
+npm run preview        # preview hasil build
+npm test               # Vitest run (sekali jalan)
+npm run test:watch     # Vitest watch
+```
+
+Prasyarat database: jalankan `supabase/schema.sql` sekali di Supabase SQL Editor (file tersebut berisi tabel, view, RLS, RPC, dan publication Realtime). Tidak ada migration CLI di repo ini.
+
+Environment (lihat `.env.example`):
+
+- `VITE_SUPABASE_URL` — URL proyek Supabase
+- `VITE_SUPABASE_ANON_KEY` — anon key (aman untuk frontend karena keamanan ditegakkan lewat RLS + RPC; **jangan pernah** menaruh `service_role` key di repo/frontend)
+
+`.env` sudah di-`.gitignore` (bersama `node_modules/` dan `dist/`). Jika Supabase belum dikonfigurasi, `dataService` melempar error yang jelas dan aplikasi menampilkan layar "Gagal Terhubung ke Supabase" dengan tombol muat ulang.
+
+## 4. Alur aplikasi (runtime)
+
+1. `index.html` memuat `<div id="app">` dan `<script type="module" src="/src/main.js">`.
+2. `src/main.js` adalah pusat aplikasi: menyimpan satu `appState` global, memuat data, me-render navbar + view aktif, mengikat event, menampilkan toast, dan memperbarui timer pertandingan tiap 1 detik.
+3. Routing berbasis hash (`#dashboard`, `#open-list`, `#starting-xi`, `#top-skor`, `#admin`); route tidak valid jatuh ke `#dashboard`. Perubahan hash memicu re-render.
+4. Setiap view mengikuti pola dua fungsi: `renderXxxView({...})` mengembalikan string HTML, lalu `bindXxxEvents(container, callbacks)` dipanggil dari `main.js` untuk memasang event listener. Callback diteruskan dari `main.js` (mis. `onRegister`, `onRefresh`, `onNotify`, `onSelectTeam`, `onNavigate`).
+5. Semua akses Supabase hanya lewat `src/services/dataService.js`. Realtime di-subscribe sekali di `main.js`: perubahan pada `events`, `event_registrations`, `matches`, atau `goals` memicu `loadState()` (muat ulang penuh).
+6. Timer pertandingan diperbarui **tanpa re-render penuh** — interval 1 detik hanya mengganti `textContent` pada elemen `[data-timer-clock]` / `[data-timer-remaining]` agar fokus input tidak hilang.
+7. Event aktif dipilih dengan urutan: event yang sedang dipilih pengguna → event pertama yang belum `finished` → event terbaru. `selectedTeam` default-nya jersey pertama dari `active_jerseys` event aktif (fallback `'Merah'`).
+
+## 5. Peta folder & file
+
+### Root
+
+| File/folder | Fungsi |
+|---|---|
+| `index.html` | Shell HTML, favicon `/logo.png` |
+| `package.json`, `package-lock.json` | Dependensi & scripts (`dev`, `build`, `preview`, `test`, `test:watch`) |
+| `vite.config.js` | Plugin Tailwind + konfigurasi Vitest |
+| `.env.example` | Contoh variabel Supabase (versi asli `.env` tidak di-commit) |
+| `.gitignore` | Mengabaikan `node_modules/`, `dist/`, `.env`, `.DS_Store` |
+| `Aplikasi Sembada Warrior.md` | Blueprint/rancangan awal sistem & skema DB. **Dokumen lama** — bisa tidak sinkron dengan kode (mis. kolom timer di `matches` belum ada di blueprint). |
+| `public/logo.png` | Logo, dipakai sebagai favicon |
+| `public/404.html` | Halaman 404 mandiri (CSS/JS/SVG inline, animasi "bola meleset") yang disajikan hosting statis untuk path yang tidak ditemukan; tombol beranda ke `/`. Vite menyalinnya ke `dist/404.html` saat build. Sumber asli disalin dari `../html/404.html` di luar repo |
+| `Documentations/` | Aset presentasi (`Rancangan Aplikasi Sembada Warrior.pptx`, `Preview.jpeg`, `SEMBADA WARRIORS.png`) — tidak dipakai aplikasi |
+| `supabase/schema.sql` | **Sumber kebenaran database**: tabel, view top skor, RLS, helper kuota & validasi PIN, semua RPC, grants, publication Realtime |
+| `tests/` | Test Vitest (lihat bagian 8) |
+
+### `src/`
+
+| File | Fungsi |
+|---|---|
+| `main.js` | Entry point: `appState`, hash routing, `loadState()`, `render()`, toast, interval timer 1 detik, subscribe Realtime |
+| `views/dashboardView.js` | Beranda event aktif: ringkasan, pertandingan, pemilihan tim/jersey |
+| `views/openListView.js` | Formulir pendaftaran (dengan verifikasi nama via datalist/autofill), daftar Open List & WL, sisa kuota posisi |
+| `views/startingXiView.js` | Halaman Starting XI untuk tim terpilih |
+| `views/topSkorView.js` | Klasemen top skor tahunan dengan pemilih tahun |
+| `views/adminView.js` | Panel panitia: gate PIN, lalu 4 tab — `kas` (Open List & Kas), `teams` (Pembagian Tim), `matches` (Pertandingan & Timer), `event` (Pengaturan Event). File view terbesar |
+| `components/navbar.js` | Navbar, navigasi route, pemilih event aktif, drawer mobile |
+| `components/matchdayCard.js` | Kartu jadwal/pertandingan per event + klasemen mini |
+| `components/openListCard.js` | Kartu ringkasan Open List (kuota, pembayaran) |
+| `components/startingXiCard.js` | Visualisasi formasi 4-3-3 di lapangan + ekspor PNG via `html2canvas-pro` |
+| `lib/constants.js` | Konstanta domain: posisi, label & kuota per tim, slot lapangan, koordinat pitch 4-3-3 (persen), inventaris & gaya warna jersey, `getJerseyStyle()` |
+| `lib/quota.js` | Logika kuota murni: `getPositionQuotas()`, `splitRegistrations()` (aktif vs WL FIFO), `isPositionFull()`, `calculatePaymentSummary()`, `formatRupiahShort/Full()` |
+| `lib/teamBalancer.js` | `assignBalancedTeams()` (pembagian berimbang, RNG bisa di-inject untuk test) dan `swapPlayerSlots()` |
+| `lib/playerAutofill.js` | `findPlayerMatch()` — verifikasi nama ketikan terhadap master pemain di database |
+| `lib/matches.js` | `generateSchedule()` (round-robin / knockout), `calculateStandings()`, `computeMatchTimer()`, `formatClock()` |
+| `services/dataService.js` | Satu-satunya tempat client Supabase dibuat. `fetchAppState()`, `subscribeRealtime()`, `registerPlayer()`, dan wrapper semua RPC admin |
+| `utils/dom.js` | `escapeHtml()` (anti-XSS), `formatEventDate()` (locale `id-ID`), `getStatusBadgeMeta()` |
+| `styles/main.css` | Import Tailwind + FontAwesome, CSS variables brand (`--sw-green: #1e4d2b`, `--sw-gold: #cfa259`, dst.), permukaan lapangan (`.pitch-surface`), drawer mobile, focus ring gold |
+
+## 6. Model data & aturan domain
+
+Tabel di `supabase/schema.sql`: `app_settings` (PIN), `players`, `events`, `event_registrations`, `matches`, `goals`, plus view `annual_top_scorers`.
+
+- **Posisi** (`player_position` enum): `GK, CB, WB, CM, WF, CF` dengan kuota per tim 4-3-3: GK 1, CB 2, WB 2, CM 3, WF 2, CF 1 (= 11). Kuota event = kuota per tim × `team_count` (2 tim = 22, 3 tim = 33, 4 tim = 44 slot).
+- **Jersey/tim**: inventaris `Merah, Biru, Hitam, Putih, Kuning, Hijau`; `events.active_jerseys` menentukan warna yang aktif (jumlahnya harus sama dengan `team_count`).
+- **Format**: `events.match_format` = `round_robin` (Trofeo/liga) atau `knockout` (khusus 4 tim: 2 semifinal, perebutan peringkat 3, final). `events.status`: `open | ongoing | finished`.
+- **Pendaftaran**: unik per (event, pemain); urut FIFO berdasarkan `registered_at`. Posisi penuh → `is_wl = true` (Waiting List). Slot lapangan valid: `GK, CB_L, CB_R, WB_L, WB_R, CM_L, CM_C, CM_R, WF_L, WF_R, CF`.
+- **Pembayaran**: `payment_status` (lunas/belum), `payment_amount` nominal manual (≥ 0, 0 = gratis), `paid_at` terisi otomatis saat lunas.
+- **Pertandingan**: `matches` memiliki `stage` (`group | semifinal | third_place | final`), skor, `duration_minutes` (1–120), dan kolom timer (`timer_running`, `timer_started_at`, `timer_elapsed_seconds`). `matches.status`: `scheduled | live | finished`.
+- **Gol**: own goal tetap tercatat, tetapi kredit skor diberikan ke tim lawan dan **tidak** dihitung di top skor tahunan. Skor pertandingan diperbarui di dalam RPC pencatatan/penghapusan gol.
+- **Keamanan**: semua tabel diaktifkan RLS. Publik hanya bisa `SELECT`. `app_settings` sengaja tanpa policy publik. Semua mutasi lewat RPC `SECURITY DEFINER`: publik `register_player_to_event` dan `verify_admin_pin`; sisanya `admin_*` wajib PIN yang diverifikasi di server Postgres oleh `_assert_admin_pin` (PIN tersimpan di `app_settings`, di-seed saat `schema.sql` dijalankan — jangan di-hardcode di frontend).
+
+RPC yang sudah punya wrapper di `dataService.js`: `register_player_to_event`, `verify_admin_pin`, `admin_upsert_event`, `admin_delete_event`, `admin_update_payment`, `admin_promote_wl`, `admin_remove_registration`, `admin_assign_teams`, `admin_generate_matches`, `admin_update_match_status`, `admin_control_match_timer`, `admin_record_goal`, `admin_delete_goal`. Catatan: `admin_change_pin` ada di `schema.sql` tetapi belum ada wrapper frontend-nya.
+
+PIN admin yang berhasil diverifikasi disimpan di `sessionStorage` dengan key `sembada_admin_pin` (dikelola di `main.js`).
+
+## 7. Konvensi kode yang harus diikuti
+
+- Vanilla JS ES modules, tanpa framework/state library. Ikuti pola yang ada: view/component mengekspor `render...()` (string HTML) dan `bind...Events()` (listener dipasang setelah render oleh `main.js`); jangan memasang listener di dalam fungsi render.
+- Semua akses data lewat `dataService` — jangan membuat client Supabase baru atau import `@supabase/supabase-js` di view/component.
+- **Wajib** `escapeHtml()` dari `src/utils/dom.js` untuk setiap data pengguna (nama pemain, judul event, venue, dll.) yang disisipkan ke HTML.
+- Logika murni (kuota, balancer, jadwal, timer, standings) hidup di `src/lib/` sebagai fungsi impor yang bisa di-test; view sebisa mungkin hanya render + binding.
+- Styling Tailwind utility inline (termasuk arbitrary values seperti `bg-[#1E4D2B]`) dengan paleta brand di CSS variables `main.css` (hijau `#1E4D2B`, emas `#CFA259`). Mobile-first dan responsif. Aksesibilitas diperhatikan: `role`/`aria-*` pada tab & toast, `:focus-visible` bergaya emas.
+- Teks UI berbahasa Indonesia; ikon memakai FontAwesome (`fa-solid ...`), **tanpa emoji/emoticon di string hasil render** (ada test yang memeriksa ini).
+- Jangan memicu re-render penuh untuk hal yang bersifat real-time per detik (timer) atau yang melibatkan input yang sedang diketik — perbarui DOM seperlunya seperti interval timer di `main.js`.
+
+## 8. Jebakan umum (baca sebelum mengubah kode)
+
+- Mengubah posisi/kuota/slot menyentuh banyak tempat sekaligus: `src/lib/constants.js`, `src/lib/quota.js`, enum `player_position` dan fungsi `_position_per_team_quota` di `supabase/schema.sql`, serta `PITCH_COORDINATES`. Perubahan harus sinkron di semuanya.
+- Mengubah tabel/RPC berarti mengubah tiga hal sekaligus: `supabase/schema.sql`, wrapper di `dataService.js`, dan pemanggilnya di view — lalu jalankan ulang `schema.sql` di Supabase SQL Editor. Tidak ada tool migrasi di repo.
+- Perubahan Realtime apa pun memicu muat ulang data penuh (`loadState()`), jadi hindari penulisan beruntun yang tidak perlu dari satu interaksi.
+- `Aplikasi Sembada Warrior.md` adalah blueprint lama dan sebagian sudah tertinggal dari `schema.sql`/kode. Jangan menganggapnya sumber kebenaran.
+- Hosting di Vercel/Netlify disebut di blueprint, tetapi belum ada berkas konfigurasi hosting di repo.
+
+## 9. Testing & verifikasi
+
+`npm test` menjalankan Vitest atas `tests/**/*.test.js`:
+
+| File test | Yang dicakup |
+|---|---|
+| `tests/quota.test.js` | Kuota 4-3-3 (33/44 slot), split Open List vs WL FIFO, posisi penuh, ringkasan pembayaran |
+| `tests/teamBalancer.test.js` | Distribusi 33 pemain merata ke 3 tim dengan slot unik, WL diabaikan, swap slot |
+| `tests/playerAutofill.test.js` | Pencocokan nama terhadap master pemain |
+| `tests/matches.test.js` | Jadwal Trofeo & knockout, klasemen mini, perhitungan timer & format `MM:SS` |
+| `tests/uiRendering.test.js` | Render semua view (termasuk saat database kosong): tab aktif kontras tinggi + `aria-current`, tanpa emoticon, Starting XI, form Open List, gate PIN admin |
+
+Setelah perubahan kode, minimal jalankan `npm test` dan `npm run build`. Untuk perubahan UI, periksa juga kelima route hash (`#dashboard`, `#open-list`, `#starting-xi`, `#top-skor`, `#admin`) secara manual via `npm run dev`.
+
+## 10. Urutan sumber kebenaran
+
+1. Kode aktual di `src/` dan `supabase/schema.sql`
+2. `package.json` / `vite.config.js`
+3. `Aplikasi Sembada Warrior.md` (blueprint awal — referensi niat desain, bukan keadaan terkini)
+4. `Documentations/` (materi presentasi)

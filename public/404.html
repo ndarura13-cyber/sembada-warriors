@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>404 — Bolanya Meleset</title>
+<meta name="description" content="Halaman tidak ditemukan. Bolanya meleset tipis dari gawang — kembali ke beranda.">
+<style>
+  :root{
+    /* Emil Kowalski: strong custom easings, never the weak built-ins */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ink: #14301c;
+    --ink-soft: #1d4529;
+    --muted: #5f7767;
+    --accent: #d64541;
+    --line: #d5e5d5;
+    --page-bg: #fdfefd;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: linear-gradient(to bottom, var(--page-bg) 0%, #f3f8f1 78%, #edf4ea 100%);
+    color: var(--ink);
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    overflow-x: hidden;
+  }
+  .wrap{
+    width: 100%;
+    min-width: 0;
+    max-width: 1260px;
+    margin: 0 auto;
+    padding: clamp(22px, 4vw, 48px) clamp(18px, 4vw, 48px);
+  }
+  .layout{
+    display: grid;
+    grid-template-columns: 330px minmax(0, 1fr);
+    gap: clamp(26px, 4vw, 58px);
+    align-items: center;
+  }
+
+  /* ---------- Copy ---------- */
+  .copy{ min-width: 0; }
+  /* Entrance: start from scale(0.985) + opacity, never from scale(0). Staggered 70ms. */
+  .reveal{
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+    animation: revealIn 520ms var(--ease-out) forwards;
+  }
+  .reveal:nth-child(1){ animation-delay: 0ms; }
+  .reveal:nth-child(2){ animation-delay: 70ms; }
+  .reveal:nth-child(3){ animation-delay: 140ms; }
+  .reveal:nth-child(4){ animation-delay: 220ms; }
+  @keyframes revealIn{
+    to{ opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .eyebrow{
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .eyebrow::before{
+    content: "";
+    width: 22px; height: 2px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  .code404{
+    font-size: clamp(84px, 10vw, 132px);
+    line-height: 0.95;
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    margin-top: 14px;
+    color: var(--ink);
+  }
+  .code404 .dot{ color: var(--accent); }
+  h1{
+    font-size: clamp(26px, 2.6vw, 34px);
+    line-height: 1.15;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    margin-top: 10px;
+  }
+  .sub{
+    margin-top: 14px;
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--muted);
+    max-width: 34ch;
+  }
+  .actions{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 28px;
+  }
+  .btn{
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 650;
+    text-decoration: none;
+    cursor: pointer;
+    border-radius: 999px;
+    padding: 14px 24px;
+    border: 1px solid transparent;
+    /* Only the properties that change, on a fast ease-out. Press feedback at 160ms. */
+    transition: transform 160ms var(--ease-out),
+                background-color 160ms var(--ease-out),
+                border-color 160ms var(--ease-out),
+                color 160ms var(--ease-out);
+    will-change: transform;
+  }
+  .btn svg{ width: 18px; height: 18px; flex: none; }
+  .btn-primary{ background: var(--ink); color: #fff; box-shadow: 0 10px 24px rgba(20,48,28,0.22); }
+  .btn-primary:hover{ background: var(--ink-soft); }
+  .btn-ghost{ background: transparent; color: var(--ink); border-color: #c9dec9; }
+  .btn-ghost:hover{ border-color: var(--ink); }
+  .btn:active{ transform: scale(0.97); }
+  .btn:focus-visible{
+    outline: 3px solid rgba(214,69,65,0.55);
+    outline-offset: 3px;
+  }
+  @media (hover: hover) and (pointer: fine){
+    .btn-primary:hover{ transform: translateY(-1px); }
+    .btn-ghost:hover{ transform: translateY(-1px); }
+  }
+
+  /* ---------- Stage ---------- */
+  .stage-col{ min-width: 0; }
+  .stage{
+    position: relative;
+    aspect-ratio: 16 / 9;
+    border-radius: 22px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 30px 70px rgba(35, 80, 45, 0.20),
+                0 4px 16px rgba(35, 80, 45, 0.10);
+    outline: 1px solid rgba(20, 48, 28, 0.08);
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+    animation: revealIn 620ms var(--ease-out) 120ms forwards;
+  }
+  .stage:focus-visible{
+    outline: 3px solid rgba(214,69,65,0.55);
+    outline-offset: 3px;
+  }
+  .stage svg.scene{ display: block; width: 100%; height: 100%; }
+  .stage-hint{
+    position: absolute;
+    right: 14px; bottom: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: rgba(20,48,28,0.55);
+    background: rgba(255,255,255,0.72);
+    padding: 5px 10px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  .controls{
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .icon-btn{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px; height: 38px;
+    flex: none;
+    border-radius: 999px;
+    border: 1px solid #c9dec9;
+    background: rgba(255,255,255,0.85);
+    color: var(--ink);
+    cursor: pointer;
+    transition: transform 160ms var(--ease-out), border-color 160ms var(--ease-out);
+    will-change: transform;
+  }
+  .icon-btn svg{ width: 17px; height: 17px; }
+  .icon-btn:hover{ border-color: var(--ink); }
+  .icon-btn:active{ transform: scale(0.94); }
+  .icon-btn:focus-visible{
+    outline: 3px solid rgba(214,69,65,0.55);
+    outline-offset: 3px;
+  }
+  @media (hover: hover) and (pointer: fine){
+    .icon-btn:hover{ transform: translateY(-1px); }
+    .icon-btn:active{ transform: scale(0.94); }
+  }
+  .track{
+    flex: 1;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .track-fill{
+    height: 100%;
+    width: 100%;
+    background: var(--accent);
+    border-radius: 999px;
+    transform: scaleX(0);
+    transform-origin: left center;
+    will-change: transform;
+  }
+  .note{
+    margin-top: 12px;
+    font-size: 12.5px;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+  }
+  .hidden{ display: none !important; }
+
+  @media (max-width: 920px){
+    body{ align-items: flex-start; }
+    .layout{ grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .code404{ font-size: clamp(72px, 18vw, 104px); }
+    .sub{ max-width: 100%; }
+  }
+
+  /* Reduced motion: keep opacity fades that aid comprehension, remove movement.
+     The scene itself is frozen on a readable poster frame by the script. */
+  @media (prefers-reduced-motion: reduce){
+    .reveal, .stage{ animation: fadeOnly 200ms ease forwards; }
+    .btn, .icon-btn{ transition: background-color 160ms ease, border-color 160ms ease; }
+    .btn:active, .icon-btn:active{ transform: none; }
+  }
+  @keyframes fadeOnly{ from{ opacity: 0; } to{ opacity: 1; } }
+  html.reduced #replayBtn, html.reduced #toggleBtn, html.reduced .stage-hint{ display: none; }
+  html.reduced .stage{ cursor: default; }
+  /* Test mode (?t=): skip entrance animations so a single frame can be captured/inspected */
+  html.frozen .reveal, html.frozen .stage{ animation: none; opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="layout">
+
+      <section class="copy" aria-label="Halaman tidak ditemukan">
+        <p class="eyebrow reveal">Halaman tidak ditemukan</p>
+        <p class="code404 reveal">404<span class="dot">.</span></p>
+        <h1 class="reveal">Bolanya meleset tipis.</h1>
+        <p class="sub reveal">Alamat yang kamu tuju tidak ada — sama seperti tendangan ini, sedikit saja meleset dari sasaran. Yuk, kembali ke tempat yang aman.</p>
+        <div class="actions reveal">
+          <a class="btn btn-primary" id="homeBtn" href="/">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+            Kembali ke beranda
+          </a>
+          <button class="btn btn-ghost" id="replayBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            Putar ulang
+          </button>
+        </div>
+      </section>
+
+      <section class="stage-col" aria-label="Animasi tendangan penalti yang meleset">
+        <div class="stage" id="stage" tabindex="0" role="img"
+             aria-label="Animasi: penendang mengambil ancang-ancang dari belakang bola, menendang, tetapi bola meleset dari gawang. Kiper menepis ke arah yang salah.">
+          <svg class="scene" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <defs>
+              <pattern id="net" width="18" height="18" patternUnits="userSpaceOnUse">
+                <path d="M18 0H0V18" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="1.6"/>
+              </pattern>
+              <clipPath id="goalClip">
+                <path d="M405 490 L405 222 Q405 200 428 198 L952 198 Q975 200 975 222 L975 490 Z"/>
+              </clipPath>
+              <clipPath id="ballClip">
+                <circle cx="0" cy="0" r="36"/>
+              </clipPath>
+            </defs>
+
+            <!-- Sky -->
+            <rect x="0" y="0" width="1280" height="720" fill="#ffffff"/>
+
+            <!-- Hedge band -->
+            <path d="M0 330 Q320 288 640 318 Q960 348 1280 306 L1280 470 L0 470 Z" fill="#6fb56b"/>
+            <path d="M0 352 Q340 312 680 342 Q980 368 1280 330 L1280 470 L0 470 Z" fill="#7cc276" opacity="0.55"/>
+            <g fill="#ffffff">
+              <circle cx="90" cy="410" r="20" opacity="0.14"/><circle cx="150" cy="380" r="12" opacity="0.18"/>
+              <circle cx="210" cy="425" r="26" opacity="0.10"/><circle cx="285" cy="392" r="14" opacity="0.16"/>
+              <circle cx="355" cy="432" r="18" opacity="0.12"/><circle cx="440" cy="398" r="11" opacity="0.18"/>
+              <circle cx="520" cy="430" r="24" opacity="0.10"/><circle cx="610" cy="390" r="13" opacity="0.16"/>
+              <circle cx="700" cy="428" r="19" opacity="0.12"/><circle cx="780" cy="396" r="12" opacity="0.18"/>
+              <circle cx="860" cy="432" r="25" opacity="0.10"/><circle cx="950" cy="394" r="14" opacity="0.16"/>
+              <circle cx="1030" cy="428" r="20" opacity="0.12"/><circle cx="1110" cy="388" r="12" opacity="0.18"/>
+              <circle cx="1180" cy="420" r="24" opacity="0.10"/><circle cx="60" cy="445" r="14" opacity="0.14"/>
+              <circle cx="1225" cy="450" r="15" opacity="0.14"/>
+            </g>
+
+            <!-- Pitch -->
+            <rect x="0" y="462" width="1280" height="258" fill="#a3d69b"/>
+            <ellipse cx="300" cy="640" rx="180" ry="26" fill="#98cd8f" opacity="0.5"/>
+            <ellipse cx="1020" cy="620" rx="220" ry="30" fill="#98cd8f" opacity="0.45"/>
+            <ellipse cx="640" cy="690" rx="320" ry="26" fill="#98cd8f" opacity="0.35"/>
+
+            <!-- Penalty box lines -->
+            <g stroke="#ffffff" stroke-width="5" fill="none" opacity="0.92" stroke-linecap="round">
+              <path d="M405 490 L252 576 L1068 576 L975 490"/>
+              <path d="M405 490 L975 490"/>
+            </g>
+            <ellipse id="penSpot" cx="688" cy="586" rx="20" ry="6" fill="#ffffff" opacity="0.8"/>
+
+            <!-- Goal net + frame -->
+            <rect x="405" y="198" width="570" height="292" fill="url(#net)" clip-path="url(#goalClip)"/>
+            <path d="M405 490 L405 224 Q405 200 430 198 L950 198 Q975 200 975 224 L975 490"
+                  fill="none" stroke="#2f6fb3" stroke-width="11" stroke-linecap="round"/>
+
+            <!-- Shadows -->
+            <ellipse id="keeperShadow" cx="0" cy="0" rx="58" ry="11" fill="#3f7a3c" opacity="0.3"/>
+            <ellipse id="ballShadow" cx="0" cy="0" rx="34" ry="9" fill="#3f7a3c" opacity="0.25"/>
+            <ellipse id="kickerShadow" cx="0" cy="0" rx="72" ry="14" fill="#3f7a3c" opacity="0.20"/>
+
+            <!-- ============ KEEPER (front view, blue) : root origin = hip ============ -->
+            <g id="keeperRoot">
+              <g id="kpLegL">
+                <rect x="-15" y="0" width="30" height="34" rx="9" fill="#2a64b8"/>
+                <rect x="-11" y="28" width="22" height="34" rx="9" fill="#e8b08a"/>
+                <g id="kpKneeL">
+                  <rect x="-12" y="0" width="24" height="38" rx="9" fill="#2a64b8"/>
+                  <path d="M-13 34 L15 34 Q21 34 21 42 L21 50 L-15 50 Q-17 42 -13 34 Z" fill="#f7f7f7"/>
+                </g>
+              </g>
+              <g id="kpLegR">
+                <rect x="-15" y="0" width="30" height="34" rx="9" fill="#2a64b8"/>
+                <rect x="-11" y="28" width="22" height="34" rx="9" fill="#e8b08a"/>
+                <g id="kpKneeR">
+                  <rect x="-12" y="0" width="24" height="38" rx="9" fill="#2a64b8"/>
+                  <path d="M-13 34 L15 34 Q21 34 21 42 L21 50 L-15 50 Q-17 42 -13 34 Z" fill="#f7f7f7"/>
+                </g>
+              </g>
+              <g id="kpTorso">
+                <g id="kpArmL">
+                  <rect x="-11" y="-4" width="22" height="52" rx="10" fill="#2a64b8"/>
+                  <rect x="-9" y="42" width="18" height="34" rx="8" fill="#2a64b8"/>
+                  <circle cx="0" cy="84" r="14" fill="#1d4e8f"/>
+                </g>
+                <g id="kpArmR">
+                  <rect x="-11" y="-4" width="22" height="52" rx="10" fill="#2a64b8"/>
+                  <rect x="-9" y="42" width="18" height="34" rx="8" fill="#2a64b8"/>
+                  <circle cx="0" cy="84" r="14" fill="#1d4e8f"/>
+                </g>
+                <path d="M-40 14 L40 14 L46 -84 Q46 -102 24 -104 L-24 -104 Q-46 -102 -46 -84 Z" fill="#2a64b8"/>
+                <path d="M-46 -84 Q-20 -96 0 -96 Q22 -96 46 -84 L44 -70 Q0 -82 -44 -70 Z" fill="#356fbf" opacity="0.7"/>
+                <g id="kpHead">
+                  <rect x="-9" y="-14" width="18" height="18" fill="#e8b08a"/>
+                  <circle cx="-25" cy="-34" r="7" fill="#e8b08a"/>
+                  <circle cx="25" cy="-34" r="7" fill="#e8b08a"/>
+                  <ellipse cx="0" cy="-36" rx="26" ry="30" fill="#eec39f"/>
+                  <path d="M-18 -56 Q0 -68 18 -56 Q0 -48 -18 -56 Z" fill="#d9a878" opacity="0.5"/>
+                </g>
+              </g>
+            </g>
+
+            <!-- Speed streak (rebuilt per-frame: kicker foot -> ball) -->
+            <polygon id="streak" points="" fill="#ffffff" opacity="0"/>
+            <polygon id="streak2" points="" fill="#ffffff" opacity="0"/>
+
+            <!-- ============ KICKER (back view) : root origin = ground between feet ============ -->
+            <g id="kickerRoot">
+              <g id="kLegL">
+                <rect x="-15" y="0" width="30" height="38" rx="9" fill="#ffffff"/>
+                <rect x="-11" y="30" width="22" height="60" rx="9" fill="#e8b08a"/>
+                <g id="kKneeL">
+                  <rect x="-11" y="0" width="22" height="76" rx="9" fill="#d63a34"/>
+                  <path d="M-13 70 L16 70 Q23 70 23 79 L23 90 L-15 90 Q-17 79 -13 70 Z" fill="#f7f7f7"/>
+                </g>
+              </g>
+              <g id="kLegR">
+                <rect x="-15" y="0" width="30" height="38" rx="9" fill="#ffffff"/>
+                <rect x="-11" y="30" width="22" height="60" rx="9" fill="#e8b08a"/>
+                <g id="kKneeR">
+                  <rect x="-11" y="0" width="22" height="76" rx="9" fill="#d63a34"/>
+                  <path d="M-13 70 L16 70 Q23 70 23 79 L23 90 L-15 90 Q-17 79 -13 70 Z" fill="#f7f7f7"/>
+                </g>
+              </g>
+              <g id="kTorso">
+                <g id="kArmL">
+                  <rect x="-13" y="-6" width="26" height="40" rx="11" fill="#d63a34"/>
+                  <rect x="-10" y="30" width="20" height="54" rx="9" fill="#e8b08a"/>
+                  <circle cx="0" cy="90" r="11" fill="#e8b08a"/>
+                </g>
+                <g id="kArmR">
+                  <rect x="-13" y="-6" width="26" height="40" rx="11" fill="#d63a34"/>
+                  <rect x="-10" y="30" width="20" height="54" rx="9" fill="#e8b08a"/>
+                  <circle cx="0" cy="90" r="11" fill="#e8b08a"/>
+                </g>
+                <!-- shorts pelvis -->
+                <path d="M-40 12 L40 12 L44 -34 L-44 -34 Z" fill="#ffffff"/>
+                <!-- jersey back -->
+                <path d="M-47 -86 Q0 -100 47 -86 L41 -16 Q0 -6 -41 -16 Z" fill="#d63a34"/>
+                <path d="M18 -96 Q34 -92 47 -86 L41 -16 Q30 -12 18 -12 Z" fill="#c2322c" opacity="0.55"/>
+                <path d="M-47 -86 Q0 -100 47 -86 L45 -74 Q0 -87 -45 -74 Z" fill="#e04a43"/>
+                <g id="kHead">
+                  <rect x="-10" y="-12" width="20" height="18" fill="#e8b08a"/>
+                  <circle cx="-25" cy="-30" r="7" fill="#e8b08a"/>
+                  <circle cx="25" cy="-30" r="7" fill="#e8b08a"/>
+                  <ellipse cx="0" cy="-34" rx="26" ry="30" fill="#8a5a3b"/>
+                  <path d="M-26 -38 Q-24 -66 0 -68 Q24 -66 26 -38 Q26 -14 10 -8 Q0 -4 -10 -8 Q-26 -14 -26 -38 Z" fill="#33241d"/>
+                  <path d="M-14 -56 Q0 -64 14 -56" fill="none" stroke="#4a3428" stroke-width="5" stroke-linecap="round"/>
+                </g>
+              </g>
+            </g>
+
+            <!-- Dust puffs at the plant foot -->
+            <g fill="#ffffff">
+              <circle id="dust1" cx="548" cy="590" r="17" opacity="0"/>
+              <circle id="dust2" cx="578" cy="597" r="12" opacity="0"/>
+              <circle id="dust3" cx="520" cy="598" r="12" opacity="0"/>
+            </g>
+
+            <!-- Ball -->
+            <g id="ballRoot">
+              <g clip-path="url(#ballClip)">
+                <circle cx="0" cy="0" r="36" fill="#ffffff"/>
+                <polygon points="0,-13 12,-4 8,10 -8,10 -12,-4" fill="#20497e"/>
+                <g fill="#20497e">
+                  <polygon points="0,-40 13,-31 9,-19 -9,-19 -13,-31"/>
+                  <polygon points="34,-14 43,-24 43,-6 33,2 28,-6"/>
+                  <polygon points="-34,-14 -43,-24 -43,-6 -33,2 -28,-6"/>
+                  <polygon points="24,26 34,20 30,34 18,36 19,27"/>
+                  <polygon points="-24,26 -34,20 -30,34 -18,36 -19,27"/>
+                </g>
+                <circle cx="0" cy="0" r="36" fill="none" stroke="#d8e2e8" stroke-width="2"/>
+              </g>
+            </g>
+          </svg>
+          <span class="stage-hint">Klik untuk jeda / lanjut</span>
+        </div>
+
+        <div class="controls">
+          <button class="icon-btn" id="toggleBtn" type="button" aria-label="Jeda animasi">
+            <svg id="iconPause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+            <svg id="iconPlay" class="hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13c0 .8.9 1.3 1.6.9l10-6.5c.6-.4.6-1.4 0-1.8l-10-6.5C8.9 4.2 8 4.7 8 5.5Z"/></svg>
+          </button>
+          <div class="track" aria-hidden="true"><div class="track-fill" id="progress"></div></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+<script>
+(function(){
+  "use strict";
+  var DUR = 10.0;
+  var $ = function(id){ return document.getElementById(id); };
+  var stage = $("stage"), progress = $("progress");
+  var iconPause = $("iconPause"), iconPlay = $("iconPlay"), toggleBtn = $("toggleBtn");
+
+  /* ---------- easing (segment-local) ---------- */
+  function lin(u){ return u; }
+  function io(u){ return u < 0.5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3) / 2; }        /* easeInOutCubic */
+  function out(u){ return 1 - Math.pow(1 - u, 3); }                                  /* easeOutCubic */
+  function inn(u){ return u * u * u; }                                                /* easeInCubic */
+  var EASE = { lin: lin, io: io, out: out, inn: inn };
+
+  /* Keyframe track: keys are [time, value, easingToNext?] */
+  function track(keys){
+    return function(t){
+      if (t <= keys[0][0]) return keys[0][1];
+      for (var i = 0; i < keys.length - 1; i++){
+        var a = keys[i], b = keys[i+1];
+        if (t <= b[0]){
+          var u = (t - a[0]) / (b[0] - a[0] || 1);
+          return a[1] + (b[1] - a[1]) * (EASE[a[2] || "io"])(u);
+        }
+      }
+      return keys[keys.length - 1][1];
+    };
+  }
+
+  /* ---------- KICKER channels (back view; root = ground between feet) ---------- */
+  var kx   = track([[0,497],[0.45,497],[1.6,533,"io"],[1.9,539],[2.3,537],[2.8,534],[4.2,532],[5,526,"lin"],[6,494],[7,428],[8,344],[9,282],[10,238]]);
+  var ky   = track([[0,650],[0.45,650],[1.6,589,"io"],[1.9,585],[2.08,577],[2.28,568],[2.55,584],[4.2,586],[5,580,"lin"],[6,564],[7,554],[8,547],[9,542],[10,539]]);
+  var ks   = track([[0,1],[0.45,1],[1.6,0.93],[2.8,0.93],[6,0.90],[10,0.80]]);
+  var kLean= track([[0,2],[0.45,2],[0.8,-3],[1.05,3],[1.3,-3],[1.55,4],[1.78,6],[1.92,-11,"inn"],[2.18,7],[2.5,2],[4.2,1],[5.2,-3],[6.2,3],[7.2,-3],[8.2,3],[9.2,-2],[10,1]]);
+  var kBob = track([[0,0],[0.45,0],[0.8,5],[1.05,-3],[1.3,5],[1.55,-4],[1.78,3],[1.95,-5],[2.2,-2],[2.55,1],[3.4,6],[5,5],[6,3],[10,4]]);
+  var kHeadY = track([[0,0],[1.95,0],[2.6,5],[3.4,13],[10,13]]);
+  var kHeadR = track([[0,0],[2.6,0],[3.4,9],[10,9]]);
+  /* arms: left positive = hand swings out/up-left, right negative = out/up-right */
+  var kArmL = track([[0,10],[0.45,10],[0.75,-16],[1.05,20],[1.35,-14],[1.62,16],[1.82,-6],[1.95,-30,"inn"],[2.18,52],[2.6,16],[4.2,19],[5.2,-8],[6,12],[7,-8],[8,11],[9,-6],[10,7]]);
+  var kArmR = track([[0,-10],[0.45,-10],[0.75,20],[1.05,-16],[1.35,18],[1.62,-20],[1.82,14],[1.95,32,"inn"],[2.18,-56],[2.6,-17],[4.2,-20],[5.2,10],[6,-12],[7,10],[8,-11],[9,8],[10,-7]]);
+  var kLegL = track([[0,4],[0.45,4],[0.78,-26],[1.08,22],[1.38,-24],[1.6,12,"out"],[1.9,16],[2.3,14],[2.8,6],[4.2,4],[5.2,-15],[6,13],[7,-13],[8,13],[9,-11],[10,6]]);
+  var kLegR = track([[0,-4],[0.45,-4],[0.78,20],[1.08,-24],[1.32,16],[1.6,27,"io"],[1.78,31],[1.92,-40,"inn"],[2.16,-66],[2.32,-58],[2.55,-22],[2.9,-6],[4.2,-3],[5.45,14],[6.45,-14],[7.45,14],[8.45,-13],[9.45,12],[10,-5]]);
+  var kKneeL= track([[0,8],[0.45,8],[0.78,12],[1.08,38],[1.38,10],[1.6,8],[1.92,10],[2.5,14],[4.2,8],[5.2,10],[5.7,31],[6.3,10],[7.2,29],[8.2,10],[9.2,27],[10,12]]);
+  var kKneeR= track([[0,8],[0.45,8],[0.78,36],[1.08,12],[1.32,34],[1.6,44],[1.8,50],[1.92,5,"inn"],[2.16,42],[2.5,12],[4.2,8],[5.7,11],[6.3,30],[7.2,11],[8.3,29],[9.3,11],[10,23]]);
+
+  /* ---------- KEEPER channels (root = hip, scaled 0.78) ---------- */
+  var wpX  = track([[0,640],[1.8,640],[2.05,660,"io"],[2.45,765],[2.9,806],[3.5,802],[5,794],[6,752],[6.8,672],[7.6,644],[8.8,642],[10,640]]);
+  var wpY  = track([[0,406],[1.8,406],[2.05,398],[2.45,365],[2.9,430],[3.4,472],[5,472],[6,458],[6.8,422],[7.4,406],[10,406]]);
+  var wpRot= track([[0,0],[1.8,0],[2.02,-5],[2.45,52],[2.9,72],[3.4,83],[5,81],[6,42],[6.8,10],[7.4,2],[10,0]]);
+  var wpArmL = track([[0,24],[1.8,24],[2.0,32],[2.2,112],[2.45,166],[3.0,158],[3.6,-30],[5,-24],[6.2,40],[8.2,26],[9.0,58],[10,52]]);
+  var wpArmR = track([[0,-24],[1.8,-24],[2.0,-34],[2.2,-104],[2.45,-174],[3.0,-152],[3.6,-116],[5,-88],[6.5,-32],[8.2,-20],[10,-18]]);
+  var wpLegL = track([[0,13],[1.8,13],[2.45,40],[3.4,22],[6.5,11],[10,11]]);
+  var wpLegR = track([[0,-13],[1.8,-13],[2.45,-30],[3.4,-17],[6.5,-11],[10,-11]]);
+  var wpKnee = track([[0,10],[1.8,10],[2.45,28],[3.4,14],[6.5,12],[10,10]]);
+
+  /* ---------- BALL channels ---------- */
+  var bX = track([[0,688],[1.92,688,"inn"],[2.08,724],[2.28,880],[2.48,990],[2.62,1044],[2.82,1082],[3.05,1112],[3.3,1124],[3.6,1134],[4.4,1138],[10,1138]]);
+  var bY = track([[0,548],[1.92,548,"inn"],[2.08,434],[2.28,272],[2.48,208],[2.62,222],[2.82,288],[3.05,402],[3.3,478],[3.48,452],[3.72,492],[4.4,502],[10,502]]);
+  var bS = track([[0,1],[1.92,1,"inn"],[2.08,0.87],[2.28,0.71],[2.48,0.59],[2.7,0.53],[3.1,0.49],[10,0.47]]);
+  var bRot = track([[0,0],[1.92,0,"lin"],[2.6,260],[3.4,380],[10,420]]);
+  var bShX = track([[0,688],[1.92,688],[2.6,995],[3.4,1120],[10,1138]]);
+  var bShY = track([[0,586],[1.92,586],[2.6,502],[3.4,500],[10,500]]);
+  var streakO = track([[0,0],[1.9,0],[1.98,0.95],[2.25,0.55],[2.42,0]]);
+  var dustO = track([[0,0],[1.62,0],[1.78,0.55],[2.1,0]]);
+  var dustS = track([[0,0.4],[1.62,0.4],[2.1,1.6]]);
+
+  /* ---------- element handles ---------- */
+  var el = {};
+  ["kickerRoot","kTorso","kHead","kArmL","kArmR","kLegL","kLegR","kKneeL","kKneeR",
+   "keeperRoot","kpTorso","kpHead","kpArmL","kpArmR","kpLegL","kpLegR","kpKneeL","kpKneeR",
+   "ballRoot","ballShadow","kickerShadow","keeperShadow","streak","streak2","dust1","dust2","dust3"
+  ].forEach(function(id){ el[id] = $(id); });
+
+  function setT(node, str){ node.setAttribute("transform", str); }
+
+  function streakPoints(fx, fy, bx, by, wEnd, wMid){
+    var dx = bx - fx, dy = by - fy;
+    var len = Math.hypot(dx, dy) || 1;
+    var px = -dy / len, py = dx / len;
+    var mx = fx + dx * 0.45, my = fy + dy * 0.45;
+    var ex = bx, ey = by;
+    return (fx + px*3) + "," + (fy + py*3) + " " +
+           (mx + px*wMid) + "," + (my + py*wMid) + " " +
+           (ex + px*wEnd) + "," + (ey + py*wEnd) + " " +
+           (ex - px*wEnd) + "," + (ey - py*wEnd) + " " +
+           (mx - px*wMid) + "," + (my - py*wMid) + " " +
+           (fx - px*3) + "," + (fy - py*3);
+  }
+
+  function draw(t){
+    /* --- kicker --- */
+    var X = kx(t), Y = ky(t), S = ks(t);
+    setT(el.kickerRoot, "translate(" + X.toFixed(1) + " " + Y.toFixed(1) + ") scale(" + S.toFixed(3) + ")");
+    setT(el.kTorso, "translate(0 -168) translate(0 " + kBob(t).toFixed(1) + ") rotate(" + kLean(t).toFixed(1) + ")");
+    setT(el.kHead, "translate(0 -96) translate(0 " + kHeadY(t).toFixed(1) + ") rotate(" + kHeadR(t).toFixed(1) + ")");
+    var aL = kArmL(t), aR = kArmR(t);
+    setT(el.kArmL, "translate(-50 -80) rotate(" + aL.toFixed(1) + ")");
+    setT(el.kArmR, "translate(50 -80) rotate(" + aR.toFixed(1) + ")");
+    setT(el.kLegL, "translate(-21 -168) rotate(" + kLegL(t).toFixed(1) + ")");
+    setT(el.kLegR, "translate(21 -168) rotate(" + kLegR(t).toFixed(1) + ")");
+    setT(el.kKneeL, "translate(0 84) rotate(" + kKneeL(t).toFixed(1) + ")");
+    setT(el.kKneeR, "translate(0 84) rotate(" + kKneeR(t).toFixed(1) + ")");
+    setT(el.kickerShadow, "translate(" + X.toFixed(1) + " " + (Y + 12).toFixed(1) + ") scale(" + (S * (t > 1.95 && t < 2.5 ? 0.86 : 1)).toFixed(3) + ")");
+
+    /* --- keeper --- */
+    setT(el.keeperRoot, "translate(" + wpX(t).toFixed(1) + " " + wpY(t).toFixed(1) + ") rotate(" + wpRot(t).toFixed(1) + ") scale(0.78)");
+    setT(el.kpTorso, "translate(0 0)");
+    setT(el.kpHead, "translate(0 -104)");
+    setT(el.kpArmL, "translate(-46 -88) rotate(" + wpArmL(t).toFixed(1) + ")");
+    setT(el.kpArmR, "translate(46 -88) rotate(" + wpArmR(t).toFixed(1) + ")");
+    setT(el.kpLegL, "translate(-15 2) rotate(" + wpLegL(t).toFixed(1) + ")");
+    setT(el.kpLegR, "translate(15 2) rotate(" + wpLegR(t).toFixed(1) + ")");
+    setT(el.kpKneeL, "translate(0 56) rotate(" + wpKnee(t).toFixed(1) + ")");
+    setT(el.kpKneeR, "translate(0 56) rotate(" + wpKnee(t).toFixed(1) + ")");
+    var air = (t > 2.0 && t < 3.3) ? 0.6 : 1;
+    setT(el.keeperShadow, "translate(" + wpX(t).toFixed(1) + " 502) scale(" + (air * (wpRot(t) > 40 ? 1.6 : 1)).toFixed(2) + ")");
+
+    /* --- ball --- */
+    var BX = bX(t), BY = bY(t);
+    setT(el.ballRoot, "translate(" + BX.toFixed(1) + " " + BY.toFixed(1) + ") rotate(" + bRot(t).toFixed(1) + ") scale(" + bS(t).toFixed(3) + ")");
+    setT(el.ballShadow, "translate(" + bShX(t).toFixed(1) + " " + bShY(t).toFixed(1) + ") scale(" + bS(t).toFixed(2) + ")");
+
+    /* --- streak + dust --- */
+    var so = streakO(t);
+    el.streak.setAttribute("opacity", so.toFixed(2));
+    el.streak2.setAttribute("opacity", (so * 0.55).toFixed(2));
+    if (so > 0.01){
+      el.streak.setAttribute("points", streakPoints(640, 545, BX, BY, 16, 7));
+      el.streak2.setAttribute("points", streakPoints(628, 558, BX - (BX-628)*0.25, BY - (BY-558)*0.25 + 14, 10, 5));
+    }
+    var dO = dustO(t), dS = dustS(t);
+    [["dust1",548,590],["dust2",578,597],["dust3",520,598]].forEach(function(d){
+      el[d[0]].setAttribute("opacity", dO.toFixed(2));
+      setT(el[d[0]], "translate(" + d[1] + " " + d[2] + ") scale(" + dS.toFixed(2) + " " + (dS * 0.55).toFixed(2) + ") translate(" + (-d[1]) + " " + (-d[2]) + ")");
+    });
+
+    progress.style.transform = "scaleX(" + Math.min(1, t / DUR).toFixed(4) + ")";
+  }
+
+  /* ---------- transport ---------- */
+  var playing = false, rafId = null, t0 = 0, offset = 0, cur = 0, autoPaused = false;
+  function setIcons(){
+    iconPause.classList.toggle("hidden", !playing);
+    iconPlay.classList.toggle("hidden", playing);
+    toggleBtn.setAttribute("aria-label", playing ? "Jeda animasi" : "Lanjutkan animasi");
+  }
+  function tick(now){
+    if (!playing) return;
+    cur = offset + (now - t0) / 1000;
+    if (cur >= DUR){
+      draw(DUR);
+      playing = false; offset = DUR; setIcons();
+      return;
+    }
+    draw(cur);
+    rafId = requestAnimationFrame(tick);
+  }
+  function play(){
+    if (playing) return;
+    if (offset >= DUR) offset = 0;
+    t0 = performance.now();
+    playing = true; setIcons();
+    rafId = requestAnimationFrame(tick);
+  }
+  function pause(){
+    offset = cur;
+    playing = false; setIcons();
+    if (rafId) cancelAnimationFrame(rafId);
+  }
+  function replay(){
+    if (reduced) return;
+    offset = 0; cur = 0;
+    if (rafId) cancelAnimationFrame(rafId);
+    draw(0);
+    t0 = performance.now();
+    playing = true; setIcons();
+    rafId = requestAnimationFrame(tick);
+  }
+  toggleBtn.addEventListener("click", function(){ playing ? pause() : play(); });
+  $("replayBtn").addEventListener("click", replay);
+  stage.addEventListener("click", function(){ if (reduced) return; playing ? pause() : (offset >= DUR ? replay() : play()); });
+  stage.addEventListener("keydown", function(e){
+    if (reduced) return;
+    if (e.code === "Space" || e.code === "Enter"){ e.preventDefault(); playing ? pause() : (offset >= DUR ? replay() : play()); }
+  });
+  document.addEventListener("visibilitychange", function(){
+    if (document.hidden && playing){ autoPaused = true; pause(); }
+    else if (!document.hidden && autoPaused){ autoPaused = false; play(); }
+  });
+
+  /* Home button: real deployments use "/", opened as a file fall back to the folder. */
+  $("homeBtn").addEventListener("click", function(e){
+    if (location.protocol === "file:"){
+      e.preventDefault();
+      if (window.history.length > 1) window.history.back();
+      else location.href = "./";
+    }
+  });
+
+  /* ---------- start ---------- */
+  var params = new URLSearchParams(location.search);
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) document.documentElement.classList.add("reduced");
+
+  if (params.has("t")){
+    document.documentElement.classList.add("frozen");
+    var pt = parseFloat(params.get("t"));
+    if (isNaN(pt)) pt = 0;
+    draw(Math.max(0, Math.min(DUR, pt)));
+    playing = false; offset = Math.max(0, Math.min(DUR, pt)); cur = offset; setIcons();
+  } else if (reduced){
+    draw(1.1); /* poster frame: kicker behind the ball, keeper ready */
+    playing = false; offset = 1.1; cur = 1.1; setIcons();
+    iconPause.classList.add("hidden"); iconPlay.classList.add("hidden");
+  } else {
+    draw(0);
+    play();
+  }
+})();
+</script>
+</body>
+</html>

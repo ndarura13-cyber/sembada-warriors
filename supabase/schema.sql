@@ -36,9 +36,15 @@ CREATE TABLE IF NOT EXISTS events (
   team_count INT2 NOT NULL DEFAULT 3 CHECK (team_count IN (2, 3, 4)),
   active_jerseys TEXT[] NOT NULL DEFAULT ARRAY['Merah', 'Biru', 'Hitam'],
   match_format TEXT NOT NULL DEFAULT 'round_robin' CHECK (match_format IN ('round_robin', 'knockout')),
+  fee_regular INT4 NOT NULL DEFAULT 50000 CHECK (fee_regular >= 0),
+  fee_goalkeeper INT4 NOT NULL DEFAULT 30000 CHECK (fee_goalkeeper >= 0),
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'ongoing', 'finished')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Kolom iuran untuk database yang sudah terlanjur dibuat sebelum fee_* ada.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS fee_regular INT4 NOT NULL DEFAULT 50000 CHECK (fee_regular >= 0);
+ALTER TABLE events ADD COLUMN IF NOT EXISTS fee_goalkeeper INT4 NOT NULL DEFAULT 30000 CHECK (fee_goalkeeper >= 0);
 
 CREATE TABLE IF NOT EXISTS event_registrations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -228,8 +234,11 @@ BEGIN
 
   v_is_wl := v_active_count >= v_max_quota;
 
-  INSERT INTO event_registrations (event_id, player_id, registered_position, is_wl)
-  VALUES (p_event_id, v_player.id, p_position, v_is_wl)
+  INSERT INTO event_registrations (event_id, player_id, registered_position, is_wl, payment_amount)
+  VALUES (
+    p_event_id, v_player.id, p_position, v_is_wl,
+    CASE WHEN p_position = 'GK' THEN v_event.fee_goalkeeper ELSE v_event.fee_regular END
+  )
   RETURNING * INTO v_reg;
 
   RETURN jsonb_build_object(
@@ -240,6 +249,10 @@ END;
 $$;
 
 -- 7. Admin RPCs
+-- Signature lama (9 argumen) harus di-drop: CREATE OR REPLACE dengan argumen
+-- tambahan akan membuat overload baru, bukan menggantikan yang lama.
+DROP FUNCTION IF EXISTS admin_upsert_event(TEXT, UUID, TEXT, DATE, TEXT, INT2, TEXT[], TEXT, TEXT);
+
 CREATE OR REPLACE FUNCTION admin_upsert_event(
   p_pin TEXT,
   p_event_id UUID,
@@ -249,7 +262,9 @@ CREATE OR REPLACE FUNCTION admin_upsert_event(
   p_team_count INT2,
   p_active_jerseys TEXT[],
   p_match_format TEXT,
-  p_status TEXT
+  p_status TEXT,
+  p_fee_regular INT4 DEFAULT 50000,
+  p_fee_goalkeeper INT4 DEFAULT 30000
 )
 RETURNS events
 LANGUAGE plpgsql
@@ -258,6 +273,8 @@ SET search_path = public
 AS $$
 DECLARE
   v_res events%ROWTYPE;
+  v_fee_regular INT4 := GREATEST(0, COALESCE(p_fee_regular, 50000));
+  v_fee_goalkeeper INT4 := GREATEST(0, COALESCE(p_fee_goalkeeper, 30000));
 BEGIN
   PERFORM _assert_admin_pin(p_pin);
   IF array_length(p_active_jerseys, 1) IS DISTINCT FROM p_team_count THEN
@@ -265,8 +282,8 @@ BEGIN
   END IF;
 
   IF p_event_id IS NULL THEN
-    INSERT INTO events (title, event_date, venue, team_count, active_jerseys, match_format, status)
-    VALUES (p_title, p_event_date, p_venue, p_team_count, p_active_jerseys, p_match_format, p_status)
+    INSERT INTO events (title, event_date, venue, team_count, active_jerseys, match_format, fee_regular, fee_goalkeeper, status)
+    VALUES (p_title, p_event_date, p_venue, p_team_count, p_active_jerseys, p_match_format, v_fee_regular, v_fee_goalkeeper, p_status)
     RETURNING * INTO v_res;
   ELSE
     UPDATE events
@@ -276,10 +293,23 @@ BEGIN
         team_count = p_team_count,
         active_jerseys = p_active_jerseys,
         match_format = p_match_format,
+        fee_regular = v_fee_regular,
+        fee_goalkeeper = v_fee_goalkeeper,
         status = p_status
     WHERE id = p_event_id
     RETURNING * INTO v_res;
   END IF;
+
+  -- Terapkan iuran event ke SEMUA pendaftar yang belum lunas (kiper memakai
+  -- iuran kiper, posisi lain memakai iuran reguler). Yang sudah lunas tidak
+  -- diubah karena nominalnya adalah uang yang benar-benar diterima.
+  UPDATE event_registrations
+  SET payment_amount = CASE
+      WHEN registered_position = 'GK' THEN v_fee_goalkeeper
+      ELSE v_fee_regular
+    END
+  WHERE event_id = v_res.id
+    AND payment_status = FALSE;
 
   RETURN v_res;
 END;
@@ -657,7 +687,7 @@ GRANT SELECT ON annual_top_scorers TO anon, authenticated;
 
 GRANT EXECUTE ON FUNCTION verify_admin_pin(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION register_player_to_event(UUID, TEXT, player_position) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION admin_upsert_event(TEXT, UUID, TEXT, DATE, TEXT, INT2, TEXT[], TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_upsert_event(TEXT, UUID, TEXT, DATE, TEXT, INT2, TEXT[], TEXT, TEXT, INT4, INT4) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_update_payment(TEXT, UUID, BOOLEAN, INT4) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_promote_wl(TEXT, UUID) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_remove_registration(TEXT, UUID) TO anon, authenticated;

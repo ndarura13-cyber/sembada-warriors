@@ -47,6 +47,18 @@ export function generateSchedule(activeJerseys = [], matchFormat = 'round_robin'
   return matches;
 }
 
+const STAGE_LABELS = {
+  group: 'Grup',
+  semifinal: 'Semifinal',
+  third_place: 'Perebutan Juara 3',
+  final: 'Final',
+};
+
+/** Human-readable Indonesian label for a match stage key. */
+export function formatStageLabel(stage) {
+  return STAGE_LABELS[stage] || String(stage || '').replaceAll('_', ' ');
+}
+
 /**
  * Computes mini standings table from finished/live matches.
  */

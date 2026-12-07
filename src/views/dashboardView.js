@@ -15,6 +15,7 @@ export function renderDashboardView({ state, selectedTeam }) {
 
   return `
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+      <h1 class="sr-only">Dashboard Sembada Warrior</h1>
       <!-- Left Column: Open List & Waiting List -->
       <div class="order-2 lg:order-1 lg:col-span-4">
         ${renderOpenListSummaryCards({ activeEvent, registrations, showJoinButton: true })}

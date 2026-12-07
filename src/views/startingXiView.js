@@ -1,5 +1,5 @@
 import { renderStartingXiCard, bindStartingXiEvents } from '../components/startingXiCard.js';
-import { getJerseyStyle } from '../lib/constants.js';
+import { PITCH_SLOTS, getJerseyStyle } from '../lib/constants.js';
 import { escapeHtml } from '../utils/dom.js';
 
 export function renderStartingXiView({ state, selectedTeam }) {
@@ -14,7 +14,14 @@ export function renderStartingXiView({ state, selectedTeam }) {
 
   const jerseys = activeEvent.active_jerseys || [];
   const currentTeam = jerseys.includes(selectedTeam) ? selectedTeam : jerseys[0];
-  const roster = registrations.filter((r) => !r.is_wl && r.assigned_team === currentTeam);
+  const slotOrder = new Map(PITCH_SLOTS.map((slot, idx) => [slot, idx]));
+  const roster = registrations
+    .filter((r) => !r.is_wl && r.assigned_team === currentTeam)
+    .sort(
+      (a, b) =>
+        (slotOrder.get(a.pitch_slot) ?? PITCH_SLOTS.length) -
+        (slotOrder.get(b.pitch_slot) ?? PITCH_SLOTS.length)
+    );
 
   return `
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
@@ -22,7 +29,7 @@ export function renderStartingXiView({ state, selectedTeam }) {
         ${renderStartingXiCard({ activeEvent, registrations, selectedTeam: currentTeam })}
       </div>
 
-      <section class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm lg:col-span-5">
+      <section class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5 lg:col-span-5">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
             <h2 class="text-base font-extrabold text-[#1E4D2B] uppercase">

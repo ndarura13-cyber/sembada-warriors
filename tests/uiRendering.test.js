@@ -18,6 +18,8 @@ function buildSampleState() {
     active_jerseys: ['Merah', 'Biru', 'Hitam'],
     match_format: 'round_robin',
     status: 'open',
+    fee_regular: 50000,
+    fee_goalkeeper: 30000,
   };
 
   const players = [
@@ -156,6 +158,138 @@ describe('UI rendering & constraints', () => {
       swapSourceId: null,
     });
     expect(eventHtml).toContain('data-delete-event-open');
+  });
+
+  it('renders event tab as CRUD table: big add button, name+status rows, dot-menu with edit/delete, form hidden by default', () => {
+    const state = buildSampleState();
+    const html = renderAdminView({
+      state,
+      adminPin: '1928',
+      adminTab: 'event',
+      swapSourceId: null,
+    });
+    expect(html).toContain('id="open-create-event-btn"');
+    expect(html).toContain('Tambah Event');
+    expect(html).toContain('<table');
+    expect(html).toContain('Sembada Warrior #15');
+    expect(html).toContain('Aktif');
+    expect(html).toContain('Open List');
+    expect(html).toContain('data-event-menu-toggle="evt-15"');
+    expect(html).toContain('fa-ellipsis-vertical');
+    expect(html).toContain('data-edit-event-open="evt-15"');
+    expect(html).toContain('data-delete-event-open="evt-15"');
+    expect(html).not.toContain('id="admin-event-form"');
+    expect(html).not.toContain('Buat Sebagai Event Baru');
+    expect(html).not.toContain('Tambah event baru, atau ubah/hapus event lewat menu titik tiga');
+    expect(html).not.toContain('Klik titik tiga untuk mengedit atau menghapus event');
+    expect(EMOJI_REGEX.test(html)).toBe(false);
+  });
+
+  it('shows create-event form above the table with default fees (regular 50000, goalkeeper 30000)', () => {
+    const state = buildSampleState();
+    const html = renderAdminView({
+      state,
+      adminPin: '1928',
+      adminTab: 'event',
+      swapSourceId: null,
+      eventFormMode: 'create',
+      editingEventId: null,
+    });
+    expect(html).toContain('id="admin-event-form"');
+    expect(html).toContain('id="evt-fee-regular"');
+    expect(html).toContain('name="fee_regular"');
+    expect(html).toContain('value="50000"');
+    expect(html).toContain('id="evt-fee-goalkeeper"');
+    expect(html).toContain('name="fee_goalkeeper"');
+    expect(html).toContain('value="30000"');
+    expect(html).toContain('id="cancel-event-form-btn"');
+    // Tabel tetap tampil di bawah form.
+    expect(html).toContain('data-event-menu-toggle="evt-15"');
+  });
+
+  it('fills the edit form (including fees) from the event chosen in the dot-menu, not the active event', () => {
+    const state = buildSampleState();
+    state.events = [
+      ...state.events,
+      {
+        id: 'evt-16',
+        title: 'Sembada Warrior #16',
+        event_date: '2026-12-13',
+        venue: 'Stadion Mini Maguwoharjo',
+        team_count: 3,
+        active_jerseys: ['Merah', 'Biru', 'Putih'],
+        match_format: 'round_robin',
+        status: 'ongoing',
+        fee_regular: 60000,
+        fee_goalkeeper: 25000,
+      },
+    ];
+    const html = renderAdminView({
+      state,
+      adminPin: '1928',
+      adminTab: 'event',
+      swapSourceId: null,
+      eventFormMode: 'edit',
+      editingEventId: 'evt-16',
+    });
+    expect(html).toContain('value="evt-16"');
+    expect(html).toContain('Sembada Warrior #16');
+    expect(html).toContain('value="60000"');
+    expect(html).toContain('value="25000"');
+    expect(html).toContain('Berlangsung');
+  });
+
+  it('shows goalkeeper fee information on the Kas tab', () => {
+    const state = buildSampleState();
+    const html = renderAdminView({
+      state,
+      adminPin: '1928',
+      adminTab: 'kas',
+      swapSourceId: null,
+    });
+    expect(html).toContain('Iuran event');
+    expect(html).toContain('Kiper (GK)');
+    expect(EMOJI_REGEX.test(html)).toBe(false);
+  });
+
+  it('polishes semantics: dashboard h1, jersey toggle buttons, and formation-ordered squad list', () => {
+    const state = buildSampleState();
+    const dashboardHtml = renderDashboardView({ state, selectedTeam: 'Merah' });
+    expect(dashboardHtml).toContain('<h1 class="sr-only">Dashboard Sembada Warrior</h1>');
+
+    const messyState = {
+      ...state,
+      registrations: [
+        { id: 'r3', registered_position: 'CF', is_wl: false, assigned_team: 'Merah', pitch_slot: 'CF', player: { name: 'Penyerang' } },
+        { id: 'r2', registered_position: 'WF', is_wl: false, assigned_team: 'Merah', pitch_slot: 'WF_L', player: { name: 'Sayap' } },
+        { id: 'r1', registered_position: 'GK', is_wl: false, assigned_team: 'Merah', pitch_slot: 'GK', player: { name: 'Kiper' } },
+      ],
+    };
+    const startingHtml = renderStartingXiView({ state: messyState, selectedTeam: 'Merah' });
+    expect(startingHtml).toContain('aria-pressed="true"');
+    expect(startingHtml).not.toContain('role="tab"');
+    const squadHtml = startingHtml.slice(startingHtml.indexOf('Skuad Merah'));
+    expect(squadHtml.indexOf('Kiper')).toBeLessThan(squadHtml.indexOf('Sayap'));
+    expect(squadHtml.indexOf('Sayap')).toBeLessThan(squadHtml.indexOf('Penyerang'));
+  });
+
+  it('marks full position quotas with warning styling and keeps top-scorer table readable on mobile', () => {
+    const state = buildSampleState();
+    state.registrations = Array.from({ length: 6 }, (_, i) => ({
+      id: `wf-${i}`,
+      registered_position: 'WF',
+      is_wl: false,
+      payment_status: false,
+      payment_amount: 0,
+      player: { name: `Pemain WF ${i + 1}` },
+    }));
+    const dashboardHtml = renderDashboardView({ state, selectedTeam: 'Merah' });
+    const wfChip = dashboardHtml.match(/rounded-lg border px-1 py-1\.5 (border-\[[^\]]+\])[^"]*">\s*<div[^>]*>WF</);
+    expect(wfChip?.[1]).toContain('EAD5A8');
+
+    const topSkorHtml = renderTopSkorView({ state: buildSampleState(), selectedYear: 2026 });
+    expect(topSkorHtml).toContain('min-w-[560px]');
+    expect(topSkorHtml).toContain('whitespace-nowrap');
   });
 
   it('renders all views safely when activeEvent is null (empty database)', () => {

@@ -84,24 +84,24 @@ Environment (lihat `.env.example`):
 
 | File | Fungsi |
 |---|---|
-| `main.js` | Entry point: `appState`, hash routing, `loadState()`, `render()`, toast, interval timer 1 detik, subscribe Realtime |
+| `main.js` | Entry point: `appState` (termasuk `eventFormMode`/`editingEventId` untuk form event admin), hash routing, `loadState()`, `render()` (termasuk skeleton saat loading awal), toast, interval timer 1 detik, subscribe Realtime |
 | `views/dashboardView.js` | Beranda event aktif: ringkasan, pertandingan, pemilihan tim/jersey |
 | `views/openListView.js` | Formulir pendaftaran (dengan verifikasi nama via datalist/autofill), daftar Open List & WL, sisa kuota posisi |
 | `views/startingXiView.js` | Halaman Starting XI untuk tim terpilih |
 | `views/topSkorView.js` | Klasemen top skor tahunan dengan pemilih tahun |
-| `views/adminView.js` | Panel panitia: gate PIN, lalu 4 tab — `kas` (Open List & Kas), `teams` (Pembagian Tim), `matches` (Pertandingan & Timer), `event` (Pengaturan Event). File view terbesar |
+| `views/adminView.js` | Panel panitia: gate PIN, lalu 4 tab — `kas` (Open List & Kas, termasuk info iuran reguler vs kiper), `teams` (Pembagian Tim), `matches` (Pertandingan & Timer), `event` (Pengaturan Event: tabel CRUD berisi nama + badge status/"Aktif" + menu titik-tiga Edit/Hapus; tombol Tambah Event besar di atas, form tambah/edit — termasuk iuran — tampil di atas tabel hanya saat dibuka). File view terbesar |
 | `components/navbar.js` | Navbar, navigasi route, pemilih event aktif, drawer mobile |
 | `components/matchdayCard.js` | Kartu jadwal/pertandingan per event + klasemen mini |
 | `components/openListCard.js` | Kartu ringkasan Open List (kuota, pembayaran) |
 | `components/startingXiCard.js` | Visualisasi formasi 4-3-3 di lapangan + ekspor PNG via `html2canvas-pro` |
 | `lib/constants.js` | Konstanta domain: posisi, label & kuota per tim, slot lapangan, koordinat pitch 4-3-3 (persen), inventaris & gaya warna jersey, `getJerseyStyle()` |
-| `lib/quota.js` | Logika kuota murni: `getPositionQuotas()`, `splitRegistrations()` (aktif vs WL FIFO), `isPositionFull()`, `calculatePaymentSummary()`, `formatRupiahShort/Full()` |
+| `lib/quota.js` | Logika kuota murni: `getPositionQuotas()`, `splitRegistrations()` (aktif vs WL FIFO), `isPositionFull()`, `calculatePaymentSummary()`, helper iuran `getExpectedFee()`/`resolveRegistrationFee()` (default reguler Rp50.000, kiper Rp30.000), `formatRupiahShort/Full()` |
 | `lib/teamBalancer.js` | `assignBalancedTeams()` (pembagian berimbang, RNG bisa di-inject untuk test) dan `swapPlayerSlots()` |
 | `lib/playerAutofill.js` | `findPlayerMatch()` — verifikasi nama ketikan terhadap master pemain di database |
-| `lib/matches.js` | `generateSchedule()` (round-robin / knockout), `calculateStandings()`, `computeMatchTimer()`, `formatClock()` |
+| `lib/matches.js` | `generateSchedule()` (round-robin / knockout), `calculateStandings()`, `computeMatchTimer()`, `formatClock()`, `formatStageLabel()` (label tahap Bahasa Indonesia) |
 | `services/dataService.js` | Satu-satunya tempat client Supabase dibuat. `fetchAppState()`, `subscribeRealtime()`, `registerPlayer()`, dan wrapper semua RPC admin |
 | `utils/dom.js` | `escapeHtml()` (anti-XSS), `formatEventDate()` (locale `id-ID`), `getStatusBadgeMeta()` |
-| `styles/main.css` | Import Tailwind + FontAwesome, CSS variables brand (`--sw-green: #1e4d2b`, `--sw-gold: #cfa259`, dst.), permukaan lapangan (`.pitch-surface`), drawer mobile, focus ring gold |
+| `styles/main.css` | Import Tailwind + FontAwesome, CSS variables brand (`--sw-green: #1e4d2b`, `--sw-gold: #cfa259`, dst.), permukaan lapangan (`.pitch-surface`), drawer mobile, focus ring gold, angka tabular global, caret hijau, dukungan `prefers-reduced-motion`, dan font kontrol 16px di mobile (anti auto-zoom) |
 
 ## 6. Model data & aturan domain
 
@@ -111,7 +111,8 @@ Tabel di `supabase/schema.sql`: `app_settings` (PIN), `players`, `events`, `even
 - **Jersey/tim**: inventaris `Merah, Biru, Hitam, Putih, Kuning, Hijau`; `events.active_jerseys` menentukan warna yang aktif (jumlahnya harus sama dengan `team_count`).
 - **Format**: `events.match_format` = `round_robin` (Trofeo/liga) atau `knockout` (khusus 4 tim: 2 semifinal, perebutan peringkat 3, final). `events.status`: `open | ongoing | finished`.
 - **Pendaftaran**: unik per (event, pemain); urut FIFO berdasarkan `registered_at`. Posisi penuh → `is_wl = true` (Waiting List). Slot lapangan valid: `GK, CB_L, CB_R, WB_L, WB_R, CM_L, CM_C, CM_R, WF_L, WF_R, CF`.
-- **Pembayaran**: `payment_status` (lunas/belum), `payment_amount` nominal manual (≥ 0, 0 = gratis), `paid_at` terisi otomatis saat lunas.
+- **Iuran event**: `events.fee_regular` (default 50000) dan `events.fee_goalkeeper` (default 30000), keduanya ≥ 0 dan diisi lewat form event. Penentunya hanya posisi: kiper (GK) memakai iuran kiper, posisi lain memakai iuran reguler — tidak ada pengecualian member lama/panitia.
+- **Pembayaran**: `payment_status` (lunas/belum), `payment_amount` terisi otomatis dari iuran event saat pendaftaran (RPC `register_player_to_event`) dan dapat diubah manual admin per pemain di tab Kas (≥ 0, 0 = gratis), `paid_at` terisi otomatis saat lunas. Setiap `admin_upsert_event` menyimpan event, iuran diterapkan kembali ke **semua** pendaftar yang belum lunas (termasuk WL); pendaftar yang sudah lunas tidak pernah diubah nominalnya.
 - **Pertandingan**: `matches` memiliki `stage` (`group | semifinal | third_place | final`), skor, `duration_minutes` (1–120), dan kolom timer (`timer_running`, `timer_started_at`, `timer_elapsed_seconds`). `matches.status`: `scheduled | live | finished`.
 - **Gol**: own goal tetap tercatat, tetapi kredit skor diberikan ke tim lawan dan **tidak** dihitung di top skor tahunan. Skor pertandingan diperbarui di dalam RPC pencatatan/penghapusan gol.
 - **Keamanan**: semua tabel diaktifkan RLS. Publik hanya bisa `SELECT`. `app_settings` sengaja tanpa policy publik. Semua mutasi lewat RPC `SECURITY DEFINER`: publik `register_player_to_event` dan `verify_admin_pin`; sisanya `admin_*` wajib PIN yang diverifikasi di server Postgres oleh `_assert_admin_pin` (PIN tersimpan di `app_settings`, di-seed saat `schema.sql` dijalankan — jangan di-hardcode di frontend).
@@ -144,11 +145,11 @@ PIN admin yang berhasil diverifikasi disimpan di `sessionStorage` dengan key `se
 
 | File test | Yang dicakup |
 |---|---|
-| `tests/quota.test.js` | Kuota 4-3-3 (33/44 slot), split Open List vs WL FIFO, posisi penuh, ringkasan pembayaran |
+| `tests/quota.test.js` | Kuota 4-3-3 (33/44 slot), split Open List vs WL FIFO, posisi penuh, ringkasan pembayaran, helper iuran reguler vs kiper (termasuk fallback event lama) |
 | `tests/teamBalancer.test.js` | Distribusi 33 pemain merata ke 3 tim dengan slot unik, WL diabaikan, swap slot |
 | `tests/playerAutofill.test.js` | Pencocokan nama terhadap master pemain |
 | `tests/matches.test.js` | Jadwal Trofeo & knockout, klasemen mini, perhitungan timer & format `MM:SS` |
-| `tests/uiRendering.test.js` | Render semua view (termasuk saat database kosong): tab aktif kontras tinggi + `aria-current`, tanpa emoticon, Starting XI, form Open List, gate PIN admin |
+| `tests/uiRendering.test.js` | Render semua view (termasuk saat database kosong): tab aktif kontras tinggi + `aria-current`, tanpa emoticon, Starting XI, form Open List, gate PIN admin, tabel CRUD event (menu titik-tiga, form di atas tabel) + form iuran reguler/kiper |
 
 Setelah perubahan kode, minimal jalankan `npm test` dan `npm run build`. Untuk perubahan UI, periksa juga kelima route hash (`#dashboard`, `#open-list`, `#starting-xi`, `#top-skor`, `#admin`) secara manual via `npm run dev`.
 

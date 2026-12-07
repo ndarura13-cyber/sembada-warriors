@@ -15,7 +15,7 @@ export function renderTopSkorView({ state, selectedYear }) {
 
   return `
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-      <section class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm lg:col-span-7">
+      <section class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5 lg:col-span-7">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
             <h1 id="top-skor-heading" class="text-base font-extrabold text-[#1E4D2B] uppercase">
@@ -47,20 +47,20 @@ export function renderTopSkorView({ state, selectedYear }) {
           aria-labelledby="top-skor-heading"
           class="mt-4 max-h-[520px] overflow-auto rounded-xl border border-slate-200"
         >
-          <table class="w-full border-collapse text-left text-sm">
+          <table class="w-full min-w-[560px] border-collapse text-left text-sm">
             <thead class="sticky top-0 z-10 bg-[#1E4D2B] text-xs text-white">
               <tr>
-                <th scope="col" class="px-3.5 py-3 font-bold">Peringkat</th>
-                <th scope="col" class="px-3.5 py-3 font-bold">Nama Pemain</th>
-                <th scope="col" class="px-3.5 py-3 font-bold">Posisi</th>
-                <th scope="col" class="px-3.5 py-3 text-center font-bold">Event</th>
-                <th scope="col" class="px-3.5 py-3 text-right font-bold">Total Gol</th>
+                <th scope="col" class="whitespace-nowrap px-3.5 py-3 font-bold">Peringkat</th>
+                <th scope="col" class="whitespace-nowrap px-3.5 py-3 font-bold">Nama Pemain</th>
+                <th scope="col" class="whitespace-nowrap px-3.5 py-3 font-bold">Posisi</th>
+                <th scope="col" class="whitespace-nowrap px-3.5 py-3 text-center font-bold">Event</th>
+                <th scope="col" class="whitespace-nowrap px-3.5 py-3 text-right font-bold">Total Gol</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 bg-white">
               ${
                 filteredScorers.length === 0
-                  ? `<tr><td colspan="5" class="px-4 py-8 text-center text-xs text-slate-500">Belum ada gol tercatat untuk musim ${activeYear}.</td></tr>`
+                  ? `<tr><td colspan="5" class="px-4 py-8 text-left text-xs text-slate-500 sm:text-center">Belum ada gol tercatat untuk musim ${activeYear}.</td></tr>`
                   : filteredScorers
                       .map((row, idx) => {
                         const isLeader = idx === 0;

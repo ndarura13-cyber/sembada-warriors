@@ -129,6 +129,8 @@ export const dataService = {
       p_active_jerseys: payload.active_jerseys,
       p_match_format: payload.match_format,
       p_status: payload.status,
+      p_fee_regular: Number(payload.fee_regular ?? 50000) || 0,
+      p_fee_goalkeeper: Number(payload.fee_goalkeeper ?? 30000) || 0,
     });
     if (error) throw new Error(error.message);
     return true;

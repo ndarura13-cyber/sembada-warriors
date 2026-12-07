@@ -3,6 +3,8 @@ import {
   getPositionQuotas,
   splitRegistrations,
   calculatePaymentSummary,
+  getExpectedFee,
+  resolveRegistrationFee,
   isPositionFull,
 } from '../src/lib/quota.js';
 
@@ -49,5 +51,27 @@ describe('quota & Open List FIFO logic', () => {
     expect(summary.totalCollected).toBe(100000);
     expect(summary.paidActiveCount).toBe(2);
     expect(summary.unpaidActiveCount).toBe(1);
+  });
+
+  it('resolves expected fees: goalkeeper uses keeper fee, others use regular fee', () => {
+    const event = { fee_regular: 50000, fee_goalkeeper: 30000 };
+    expect(getExpectedFee('GK', event)).toBe(30000);
+    expect(getExpectedFee('CB', event)).toBe(50000);
+    expect(getExpectedFee('CF', event)).toBe(50000);
+  });
+
+  it('falls back to default fees (50000 regular / 30000 goalkeeper) for legacy events', () => {
+    expect(getExpectedFee('GK', null)).toBe(30000);
+    expect(getExpectedFee('WF', { fee_regular: null, fee_goalkeeper: undefined })).toBe(50000);
+    expect(getExpectedFee('GK', {})).toBe(30000);
+  });
+
+  it('resolves registration fee: unpaid uses event fee, paid keeps recorded amount', () => {
+    const event = { fee_regular: 50000, fee_goalkeeper: 30000 };
+    expect(resolveRegistrationFee({ registered_position: 'GK', payment_status: false, payment_amount: 0 }, event)).toBe(30000);
+    expect(resolveRegistrationFee({ registered_position: 'CM', payment_status: false, payment_amount: 0 }, event)).toBe(50000);
+    expect(resolveRegistrationFee({ registered_position: 'GK', payment_status: false, payment_amount: 25000 }, event)).toBe(25000);
+    expect(resolveRegistrationFee({ registered_position: 'GK', payment_status: true, payment_amount: 0 }, event)).toBe(0);
+    expect(resolveRegistrationFee({ registered_position: 'CB', payment_status: true, payment_amount: 50000 }, event)).toBe(50000);
   });
 });

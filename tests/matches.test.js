@@ -4,6 +4,7 @@ import {
   calculateStandings,
   computeMatchTimer,
   formatClock,
+  formatStageLabel,
 } from '../src/lib/matches.js';
 
 describe('matches schedule, standings & timer', () => {
@@ -50,5 +51,13 @@ describe('matches schedule, standings & timer', () => {
     expect(timer.isOvertime).toBe(false);
     expect(formatClock(timer.elapsedSeconds)).toBe('03:30');
     expect(formatClock(timer.remainingSeconds)).toBe('11:30');
+  });
+
+  it('formats match stage keys as Indonesian labels', () => {
+    expect(formatStageLabel('group')).toBe('Grup');
+    expect(formatStageLabel('semifinal')).toBe('Semifinal');
+    expect(formatStageLabel('third_place')).toBe('Perebutan Juara 3');
+    expect(formatStageLabel('final')).toBe('Final');
+    expect(formatStageLabel('golden_goal')).toBe('golden goal');
   });
 });

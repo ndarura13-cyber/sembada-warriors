@@ -20,6 +20,8 @@ const appState = {
   adminPin: sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) || '',
   adminTab: 'kas',
   swapSourceId: null,
+  eventFormMode: 'none',
+  editingEventId: null,
   data: {
     events: [],
     activeEvent: null,
@@ -129,6 +131,8 @@ function render() {
       adminPin: appState.adminPin,
       adminTab: appState.adminTab,
       swapSourceId: appState.swapSourceId,
+      eventFormMode: appState.eventFormMode,
+      editingEventId: appState.editingEventId,
     });
   }
 
@@ -143,9 +147,19 @@ function render() {
       <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6">
         ${
           appState.loading && !appState.data.activeEvent
-            ? `<div class="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-10 text-sm font-semibold text-[#1E4D2B] shadow-sm">
-                 <i class="fa-solid fa-spinner fa-spin mr-2.5 text-base" aria-hidden="true"></i>
-                 <span>Memuat data dari Supabase...</span>
+            ? `<div role="status" aria-label="Memuat data dari Supabase">
+                 <span class="sr-only">Memuat data dari Supabase...</span>
+                 <div aria-hidden="true" class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                   <div class="order-2 space-y-4 lg:order-1 lg:col-span-4">
+                     <div class="h-48 animate-pulse rounded-2xl bg-slate-200/80 lg:h-72"></div>
+                     <div class="h-24 animate-pulse rounded-2xl bg-slate-200/80 lg:h-32"></div>
+                   </div>
+                   <div class="order-1 h-80 animate-pulse rounded-2xl bg-slate-200/80 lg:order-2 lg:col-span-5 lg:h-[28rem]"></div>
+                   <div class="order-3 space-y-4 lg:col-span-3">
+                     <div class="h-32 animate-pulse rounded-2xl bg-slate-200/80 lg:h-44"></div>
+                     <div class="h-40 animate-pulse rounded-2xl bg-slate-200/80 lg:h-64"></div>
+                   </div>
+                 </div>
                </div>`
             : appState.loadError && !appState.data.activeEvent
               ? `<div role="alert" class="mx-auto max-w-xl rounded-2xl border border-[#F4C7CD] bg-[#FCECEE] p-6 text-center shadow-sm">
@@ -254,6 +268,23 @@ function bindEvents(root) {
       },
       onSetSwapSource: (id) => {
         appState.swapSourceId = id;
+        render();
+      },
+      onOpenCreateEvent: () => {
+        appState.eventFormMode = 'create';
+        appState.editingEventId = null;
+        render();
+        document.getElementById('evt-title')?.focus();
+      },
+      onOpenEditEvent: (id) => {
+        appState.eventFormMode = 'edit';
+        appState.editingEventId = id;
+        render();
+        document.getElementById('evt-title')?.focus();
+      },
+      onCloseEventForm: () => {
+        appState.eventFormMode = 'none';
+        appState.editingEventId = null;
         render();
       },
       onRefresh: (resetEvent) => loadState(resetEvent),

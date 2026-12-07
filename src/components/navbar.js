@@ -18,7 +18,7 @@ export function renderNavbar({ currentRoute, events, activeEvent }) {
           <button
             type="button"
             id="mobile-menu-open"
-            class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/20 text-white hover:bg-white/10 sm:h-10 sm:w-10 lg:hidden"
+            class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/20 text-white hover:bg-white/10 lg:hidden"
             aria-label="Buka menu navigasi"
             aria-controls="mobile-nav-drawer"
             aria-expanded="false"

@@ -14,7 +14,7 @@ export function renderOpenListView({ state }) {
   return `
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
       <!-- Registration Form -->
-      <section class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm lg:col-span-5">
+      <section class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5 lg:col-span-5">
         <div class="border-b border-slate-100 pb-3">
           <h1 class="text-base font-extrabold text-[#1E4D2B] uppercase">
             Pendaftaran Open List
@@ -83,7 +83,7 @@ export function renderOpenListView({ state }) {
 
                         return `
                           <label
-                            class="relative flex cursor-pointer flex-col rounded-xl border p-2.5 transition-colors has-[:checked]:border-[#1E4D2B] has-[:checked]:bg-[#EBF3ED] has-[:checked]:ring-2 has-[:checked]:ring-[#1E4D2B]/30 ${
+                            class="relative flex cursor-pointer flex-col rounded-xl border p-2.5 transition-colors has-[:checked]:border-[#1E4D2B] has-[:checked]:bg-[#EBF3ED] has-[:checked]:ring-2 has-[:checked]:ring-[#1E4D2B]/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#CFA259] ${
                               isFull
                                 ? 'border-[#EAD5A8] bg-[#F9F3E6]/65'
                                 : 'border-slate-200 bg-white hover:border-[#1E4D2B]/50'
@@ -107,7 +107,7 @@ export function renderOpenListView({ state }) {
                                 ? 'bg-[#EAD5A8] text-[#78350F]'
                                 : 'bg-[#EBF3ED] text-[#1E4D2B]'
                             }">
-                              ${isFull ? `Penuh (${used}/${max}) -> WL` : `Sisa ${remaining} (${used}/${max})`}
+                              ${isFull ? `Penuh (${used}/${max}) • WL` : `Sisa ${remaining} (${used}/${max})`}
                             </span>
                           </label>
                         `;

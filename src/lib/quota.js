@@ -68,6 +68,35 @@ export function calculatePaymentSummary(registrations = []) {
   return { totalCollected, paidActiveCount, unpaidActiveCount, totalActiveCount };
 }
 
+export const DEFAULT_FEE_REGULAR = 50000;
+export const DEFAULT_FEE_GOALKEEPER = 30000;
+
+/**
+ * Nominal iuran yang diharapkan untuk satu posisi pada sebuah event.
+ * Kiper (GK) memakai iuran kiper, posisi lain memakai iuran pemain reguler.
+ * Event lama tanpa kolom iuran memakai default 50000 / 30000.
+ */
+export function getExpectedFee(position, event = null) {
+  const raw = position === 'GK' ? event?.fee_goalkeeper : event?.fee_regular;
+  if (raw !== null && raw !== undefined && raw !== '' && Number.isFinite(Number(raw))) {
+    return Math.max(0, Number(raw));
+  }
+  return position === 'GK' ? DEFAULT_FEE_GOALKEEPER : DEFAULT_FEE_REGULAR;
+}
+
+/**
+ * Nominal yang ditampilkan untuk satu pendaftar:
+ * - yang sudah lunas selalu memakai nominal yang benar-benar tercatat;
+ * - yang belum lunas memakai nominal tercatat bila sudah terisi,
+ *   selain itu memakai iuran event sesuai posisinya (GK vs reguler).
+ */
+export function resolveRegistrationFee(reg, event = null) {
+  const amount = Math.max(0, Number(reg?.payment_amount || 0));
+  if (reg?.payment_status) return amount;
+  if (amount > 0) return amount;
+  return getExpectedFee(reg?.registered_position, event);
+}
+
 export function formatRupiahShort(amount) {
   const value = Number(amount || 0);
   if (value === 0) return 'Gratis';

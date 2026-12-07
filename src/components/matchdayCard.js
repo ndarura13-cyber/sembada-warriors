@@ -1,5 +1,5 @@
 import { getJerseyStyle } from '../lib/constants.js';
-import { calculateStandings, computeMatchTimer, formatClock } from '../lib/matches.js';
+import { calculateStandings, computeMatchTimer, formatClock, formatStageLabel } from '../lib/matches.js';
 import { escapeHtml } from '../utils/dom.js';
 
 function getMatchStatusLabel(status) {
@@ -71,7 +71,7 @@ export function renderMatchdayCard({ activeEvent, matches = [], showStandings = 
                   return `
                     <div class="py-3">
                       <div class="mb-1 flex items-center justify-between text-[11px] text-slate-500">
-                        <span class="font-semibold uppercase">${escapeHtml(m.stage)} #${m.match_order}</span>
+                        <span class="font-semibold uppercase">${escapeHtml(formatStageLabel(m.stage))} #${m.match_order}</span>
                         <span class="rounded px-2 py-0.5 text-[10px] font-bold ${statusMeta.cls}">
                           ${statusMeta.text}
                         </span>
@@ -114,7 +114,7 @@ export function renderMatchdayCard({ activeEvent, matches = [], showStandings = 
                       ${
                         showTimer
                           ? `<div class="mt-1 text-center font-mono text-[11px] font-semibold text-slate-500">
-                               Waktu: <span data-timer-clock="${escapeHtml(m.id)}">${formatClock(timer.elapsedSeconds)}</span> / ${m.duration_minutes}:00
+                               Waktu: <span data-timer-clock="${escapeHtml(m.id)}">${formatClock(timer.elapsedSeconds)}</span> / ${formatClock(m.duration_minutes * 60)}
                              </div>`
                           : ''
                       }
@@ -134,10 +134,10 @@ export function renderMatchdayCard({ activeEvent, matches = [], showStandings = 
                 <table class="w-full text-left text-xs">
                   <thead>
                     <tr class="border-b border-slate-200 text-[11px] text-slate-500">
-                      <th class="py-1.5 font-bold">Tim</th>
-                      <th class="py-1.5 text-center font-bold">M</th>
-                      <th class="py-1.5 text-center font-bold">SG</th>
-                      <th class="py-1.5 text-right font-bold">Poin</th>
+                      <th scope="col" class="py-1.5 font-bold">Tim</th>
+                      <th scope="col" class="py-1.5 text-center font-bold">M</th>
+                      <th scope="col" class="py-1.5 text-center font-bold">SG</th>
+                      <th scope="col" class="py-1.5 text-right font-bold">Poin</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100">

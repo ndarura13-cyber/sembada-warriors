@@ -2,11 +2,13 @@ import { JERSEY_INVENTORY, getJerseyStyle } from '../lib/constants.js';
 import {
   calculatePaymentSummary,
   formatRupiahFull,
+  getExpectedFee,
+  resolveRegistrationFee,
   splitRegistrations,
 } from '../lib/quota.js';
 import { assignBalancedTeams, swapPlayerSlots } from '../lib/teamBalancer.js';
-import { computeMatchTimer, formatClock, generateSchedule } from '../lib/matches.js';
-import { escapeHtml } from '../utils/dom.js';
+import { computeMatchTimer, formatClock, formatStageLabel, generateSchedule } from '../lib/matches.js';
+import { escapeHtml, getStatusBadgeMeta } from '../utils/dom.js';
 
 const ADMIN_TABS = [
   { id: 'kas', label: 'Open List & Kas', icon: 'fa-solid fa-wallet' },
@@ -15,7 +17,7 @@ const ADMIN_TABS = [
   { id: 'event', label: 'Pengaturan Event', icon: 'fa-solid fa-calendar-plus' },
 ];
 
-export function renderAdminView({ state, adminPin, adminTab, swapSourceId }) {
+export function renderAdminView({ state, adminPin, adminTab, swapSourceId, eventFormMode = 'none', editingEventId = null }) {
   if (!adminPin) {
     return `
       <div class="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -107,18 +109,18 @@ export function renderAdminView({ state, adminPin, adminTab, swapSourceId }) {
               role="tab"
               data-admin-tab="${tab.id}"
               aria-selected="${active ? 'true' : 'false'}"
-              class="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border p-3.5 text-center shadow-xs transition-all sm:p-4 ${
+              class="flex w-full flex-row items-center justify-center gap-2 rounded-2xl border p-3 text-center shadow-xs transition-colors sm:flex-col sm:p-4 ${
                 active
                   ? 'border-[#CFA259] bg-[#1E4D2B] text-white ring-2 ring-[#CFA259]/40'
                   : 'border-slate-200 bg-white text-slate-800 hover:border-[#1E4D2B]/40 hover:bg-[#EBF3ED]/60'
               }"
             >
-              <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl ${
+              <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9 ${
                 active ? 'bg-[#CFA259] text-[#14331C]' : 'bg-[#EBF3ED] text-[#1E4D2B]'
               }">
                 <i class="${tab.icon} text-sm" aria-hidden="true"></i>
               </span>
-              <span class="text-xs font-extrabold uppercase tracking-wide sm:text-sm">${tab.label}</span>
+              <span class="text-xs leading-tight font-extrabold uppercase tracking-wide sm:text-sm">${tab.label}</span>
             </button>
           `;
         }).join('')}
@@ -131,7 +133,7 @@ export function renderAdminView({ state, adminPin, adminTab, swapSourceId }) {
             ? renderAdminTeamsTab({ activeEvent, registrations, swapSourceId })
             : adminTab === 'matches'
               ? renderAdminMatchesTab({ activeEvent, registrations, matches, goals })
-              : renderAdminEventTab({ activeEvent, events })
+              : renderAdminEventTab({ activeEvent, events, eventFormMode, editingEventId })
       }
     </div>
   `;
@@ -144,6 +146,8 @@ function renderAdminKasTab({ activeEvent, registrations }) {
 
   const { active, waitingList } = splitRegistrations(registrations);
   const summary = calculatePaymentSummary(registrations);
+  const feeRegular = getExpectedFee('CB', activeEvent);
+  const feeGoalkeeper = getExpectedFee('GK', activeEvent);
 
   return `
     <div class="space-y-4">
@@ -166,6 +170,11 @@ function renderAdminKasTab({ activeEvent, registrations }) {
         <h2 class="border-b border-slate-100 pb-3 text-sm font-extrabold text-[#1E4D2B] uppercase">
           Daftar Pemain Aktif & Pencatatan Iuran (${active.length})
         </h2>
+        <p class="mt-2.5 text-xs font-semibold text-slate-500">
+          Iuran event: Pemain reguler <span class="font-extrabold text-slate-700">${escapeHtml(formatRupiahFull(feeRegular))}</span>
+          • Kiper (GK) <span class="font-extrabold text-slate-700">${escapeHtml(formatRupiahFull(feeGoalkeeper))}</span>
+          — berlaku untuk semua pendaftar yang belum lunas.
+        </p>
 
         <div class="mt-3 divide-y divide-slate-100">
           ${
@@ -174,7 +183,7 @@ function renderAdminKasTab({ activeEvent, registrations }) {
               : active
                   .map((reg, idx) => {
                     const name = reg.player?.name || 'Pemain';
-                    const defaultNominal = reg.payment_amount || (reg.registered_position === 'GK' ? 0 : 50000);
+                    const defaultNominal = resolveRegistrationFee(reg, activeEvent);
                     return `
                       <div class="flex flex-wrap items-center justify-between gap-3 py-3" data-reg-row="${escapeHtml(reg.id)}">
                         <div class="flex min-w-[180px] items-center gap-2.5">
@@ -184,7 +193,7 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                           </span>
                           <div>
                             <p class="text-sm font-bold text-slate-900">${escapeHtml(name)}</p>
-                            <p class="text-[11px] text-slate-500">Jersey: ${escapeHtml(reg.assigned_team || 'Belum dibagi')}</p>
+                            <p class="text-[11px] text-slate-500">${reg.registered_position === 'GK' ? 'Kiper (GK) • ' : ''}Jersey: ${escapeHtml(reg.assigned_team || 'Belum dibagi')}</p>
                           </div>
                         </div>
 
@@ -196,13 +205,13 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                             step="5000"
                             id="pay-amt-${escapeHtml(reg.id)}"
                             value="${defaultNominal}"
-                            class="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                            class="min-h-10 w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-base font-bold text-slate-800 sm:text-sm"
                           />
                           <button
                             type="button"
                             data-toggle-pay="${escapeHtml(reg.id)}"
                             data-current-paid="${reg.payment_status ? 'true' : 'false'}"
-                            class="rounded-lg px-3 py-1.5 text-xs font-extrabold text-white transition-colors ${
+                            class="inline-flex min-h-10 items-center rounded-lg px-3 py-2 text-xs font-extrabold text-white transition-colors ${
                               reg.payment_status
                                 ? 'bg-[#1E4D2B] hover:bg-[#14331C]'
                                 : 'bg-[#B91C1C] hover:bg-[#991B1B]'
@@ -213,7 +222,7 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                           <button
                             type="button"
                             data-save-pay="${escapeHtml(reg.id)}"
-                            class="rounded-lg border border-slate-300 bg-[#F4F5F3] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
+                            class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-[#F4F5F3] px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200"
                             title="Simpan nominal"
                           >
                             Simpan
@@ -221,7 +230,7 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                           <button
                             type="button"
                             data-remove-reg="${escapeHtml(reg.id)}"
-                            class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#F4C7CD] bg-[#FCECEE] text-[#881337] hover:bg-[#F9D8DD]"
+                            class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#F4C7CD] bg-[#FCECEE] text-[#881337] hover:bg-[#F9D8DD]"
                             aria-label="Hapus ${escapeHtml(name)}"
                           >
                             <i class="fa-solid fa-trash text-xs" aria-hidden="true"></i>
@@ -258,7 +267,7 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                           <button
                             type="button"
                             data-promote-wl="${escapeHtml(reg.id)}"
-                            class="inline-flex items-center gap-1.5 rounded-lg bg-[#1E4D2B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#14331C]"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-[#1E4D2B] min-h-10 px-3 py-2 text-xs font-bold text-white hover:bg-[#14331C]"
                           >
                             <i class="fa-solid fa-arrow-up text-[10px]" aria-hidden="true"></i>
                             <span>Promosikan</span>
@@ -266,7 +275,7 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                           <button
                             type="button"
                             data-remove-reg="${escapeHtml(reg.id)}"
-                            class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#F4C7CD] bg-[#FCECEE] text-[#881337]"
+                            class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#F4C7CD] bg-[#FCECEE] text-[#881337]"
                             aria-label="Hapus dari WL"
                           >
                             <i class="fa-solid fa-trash text-xs" aria-hidden="true"></i>
@@ -308,7 +317,7 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
         <button
           type="button"
           id="shuffle-teams-btn"
-          class="inline-flex items-center gap-2 rounded-xl bg-[#CFA259] px-4 py-2.5 text-xs font-extrabold text-[#14331C] shadow-sm hover:bg-[#BE9147] sm:text-sm"
+          class="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#CFA259] px-4 py-2.5 text-xs font-extrabold text-[#14331C] shadow-sm hover:bg-[#BE9147] sm:text-sm"
         >
           <i class="fa-solid fa-shuffle" aria-hidden="true"></i>
           <span>Acak Tim Berimbang</span>
@@ -345,7 +354,7 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
                               <button
                                 type="button"
                                 data-swap-player="${escapeHtml(reg.id)}"
-                                class="flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                                class="flex min-h-10 w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition-colors ${
                                   isSource
                                     ? 'border-[#CFA259] bg-[#F9F3E6] ring-2 ring-[#CFA259]'
                                     : 'border-slate-200 bg-white hover:bg-[#EBF3ED]'
@@ -399,11 +408,11 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
             min="1"
             max="120"
             value="15"
-            class="w-16 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-xs font-bold"
+            class="min-h-10 w-16 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-base font-bold sm:text-sm"
           />
           <button
             type="submit"
-            class="inline-flex items-center gap-1.5 rounded-xl bg-[#1E4D2B] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]"
+            class="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#1E4D2B] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]"
           >
             <i class="fa-solid fa-calendar-check" aria-hidden="true"></i>
             <span>Buat Jadwal Otomatis</span>
@@ -424,7 +433,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                       <div class="flex items-center gap-2">
                         <span class="rounded bg-[#EBF3ED] px-2 py-0.5 text-[11px] font-extrabold text-[#1E4D2B] uppercase">
-                          ${escapeHtml(m.stage)} #${m.match_order}
+                          ${escapeHtml(formatStageLabel(m.stage))} #${m.match_order}
                         </span>
                         <h3 class="text-sm font-extrabold text-slate-900 uppercase">
                           ${escapeHtml(m.home_team)} (${m.home_score}) vs (${m.away_score}) ${escapeHtml(m.away_team)}
@@ -436,7 +445,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                         <select
                           id="match-status-${escapeHtml(m.id)}"
                           data-match-status="${escapeHtml(m.id)}"
-                          class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                          class="min-h-10 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-base font-bold text-slate-800 sm:text-sm"
                         >
                           <option value="scheduled" ${m.status === 'scheduled' ? 'selected' : ''}>Terjadwal</option>
                           <option value="live" ${m.status === 'live' ? 'selected' : ''}>Berlangsung (Live)</option>
@@ -460,7 +469,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                               ${formatClock(timer.elapsedSeconds)}
                             </span>
                             <span class="text-xs font-bold text-[#78350F]">
-                              / ${m.duration_minutes}:00
+                              / ${formatClock(m.duration_minutes * 60)}
                             </span>
                           </div>
                           <p class="text-[11px] font-semibold text-[#78350F]">
@@ -476,7 +485,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                                  type="button"
                                  data-timer-action="pause"
                                  data-match-id="${escapeHtml(m.id)}"
-                                 class="inline-flex items-center gap-1.5 rounded-lg bg-[#78350F] px-3 py-1.5 text-xs font-extrabold text-white hover:bg-[#5E290B]"
+                                 class="inline-flex items-center gap-1.5 rounded-lg bg-[#78350F] min-h-10 px-3 py-2 text-xs font-extrabold text-white hover:bg-[#5E290B]"
                                >
                                  <i class="fa-solid fa-pause" aria-hidden="true"></i>
                                  <span>Jeda</span>
@@ -485,7 +494,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                                  type="button"
                                  data-timer-action="start"
                                  data-match-id="${escapeHtml(m.id)}"
-                                 class="inline-flex items-center gap-1.5 rounded-lg bg-[#1E4D2B] px-3 py-1.5 text-xs font-extrabold text-white hover:bg-[#14331C]"
+                                 class="inline-flex items-center gap-1.5 rounded-lg bg-[#1E4D2B] min-h-10 px-3 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]"
                                >
                                  <i class="fa-solid fa-play" aria-hidden="true"></i>
                                  <span>Mulai</span>
@@ -495,7 +504,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                           type="button"
                           data-timer-action="reset"
                           data-match-id="${escapeHtml(m.id)}"
-                          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white min-h-10 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
                         >
                           <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
                           <span>Reset</span>
@@ -506,16 +515,16 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                     <!-- Record Goal Form -->
                     <form data-goal-form="${escapeHtml(m.id)}" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end">
                       <div class="sm:col-span-3">
-                        <label class="block text-[11px] font-bold text-slate-600">Tim Pencetak</label>
-                        <select name="team_name" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-bold">
+                        <label for="goal-team-${escapeHtml(m.id)}" class="block text-[11px] font-bold text-slate-600">Tim Pencetak</label>
+                        <select id="goal-team-${escapeHtml(m.id)}" name="team_name" class="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-base font-bold sm:text-sm">
                           <option value="${escapeHtml(m.home_team)}">${escapeHtml(m.home_team)}</option>
                           <option value="${escapeHtml(m.away_team)}">${escapeHtml(m.away_team)}</option>
                         </select>
                       </div>
 
                       <div class="sm:col-span-5">
-                        <label class="block text-[11px] font-bold text-slate-600">Nama Pemain</label>
-                        <select name="player_id" required class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-bold">
+                        <label for="goal-player-${escapeHtml(m.id)}" class="block text-[11px] font-bold text-slate-600">Nama Pemain</label>
+                        <select id="goal-player-${escapeHtml(m.id)}" name="player_id" required class="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-base font-bold sm:text-sm">
                           ${activeRegs
                             .map(
                               (r) => `
@@ -536,7 +545,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                       <div class="sm:col-span-2">
                         <button
                           type="submit"
-                          class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#1E4D2B] px-3 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]"
+                          class="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#1E4D2B] px-3 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]"
                         >
                           <i class="fa-solid fa-futbol" aria-hidden="true"></i>
                           <span>+ Gol</span>
@@ -556,8 +565,8 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                                      <button
                                        type="button"
                                        data-delete-goal="${escapeHtml(g.id)}"
-                                       class="ml-0.5 text-[#B91C1C] hover:text-[#991B1B]"
-                                       aria-label="Hapus gol"
+                                       class="ml-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#B91C1C] hover:bg-[#FCECEE] hover:text-[#991B1B]"
+                                       aria-label="Hapus gol ${escapeHtml(g.player?.name || 'Pemain')}"
                                      >
                                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                                      </button>
@@ -577,23 +586,45 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
   `;
 }
 
-function renderAdminEventTab({ activeEvent, events = [] }) {
+function renderAdminEventTab({ activeEvent, events = [], eventFormMode = 'none', editingEventId = null }) {
+  const editingEvent =
+    eventFormMode === 'edit' ? events.find((evt) => evt.id === editingEventId) || null : null;
+  const currentEventId = activeEvent?.id || null;
+  // Form event mengikuti event yang sedang diedit lewat menu titik-tiga,
+  // bukan event aktif dari dropdown navbar.
+  activeEvent = editingEvent;
   const isEdit = Boolean(activeEvent);
   const selectedJerseys = activeEvent?.active_jerseys || ['Merah', 'Biru', 'Hitam'];
+  const feeRegularValue = getExpectedFee('CB', activeEvent);
+  const feeGoalkeeperValue = getExpectedFee('GK', activeEvent);
 
   return `
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 lg:col-span-8">
+    <div class="space-y-5">
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <button
+          type="button"
+          id="open-create-event-btn"
+          data-event-create-open
+          aria-expanded="${eventFormMode === 'create' ? 'true' : 'false'}"
+          class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#CFA259] px-6 py-4 text-base font-black text-[#14331C] shadow-sm transition-colors hover:bg-[#BE9147]"
+        >
+          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+          <span>Tambah Event</span>
+        </button>
+      </section>
+
+      ${eventFormMode !== 'none' ? `
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div class="border-b border-slate-100 pb-3">
           <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase sm:text-base">
             ${isEdit ? 'Ubah Pengaturan Event' : 'Buat Event Baru'}
           </h2>
           <p class="mt-0.5 text-xs text-slate-500">
-            Atur jadwal, lapangan, jumlah tim, warna jersey aktif, dan status pendaftaran.
+            Atur jadwal, lapangan, jumlah tim, warna jersey aktif, status pendaftaran, dan iuran per pemain.
           </p>
         </div>
 
-        <form id="admin-event-form" class="mt-4 space-y-4" data-mode="edit">
+        <form id="admin-event-form" class="mt-4 space-y-4" data-mode="${isEdit ? 'edit' : 'create'}">
           <input type="hidden" name="event_id" value="${escapeHtml(activeEvent?.id || '')}" />
 
           <div>
@@ -663,6 +694,44 @@ function renderAdminEventTab({ activeEvent, events = [] }) {
           </div>
 
           <fieldset>
+            <legend class="text-xs font-bold text-slate-700">Iuran per Pemain</legend>
+            <div class="mt-2 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label for="evt-fee-regular" class="block text-xs font-bold text-slate-700">Pemain Reguler (Rp)</label>
+                <input
+                  type="number"
+                  id="evt-fee-regular"
+                  name="fee_regular"
+                  min="0"
+                  step="5000"
+                  inputmode="numeric"
+                  required
+                  value="${escapeHtml(String(feeRegularValue))}"
+                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label for="evt-fee-goalkeeper" class="block text-xs font-bold text-slate-700">Kiper (GK) (Rp)</label>
+                <input
+                  type="number"
+                  id="evt-fee-goalkeeper"
+                  name="fee_goalkeeper"
+                  min="0"
+                  step="5000"
+                  inputmode="numeric"
+                  required
+                  value="${escapeHtml(String(feeGoalkeeperValue))}"
+                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+                />
+                <p class="mt-1 text-[11px] text-slate-500">Khusus pemain berposisi kiper (GK); biasanya di bawah iuran reguler.</p>
+              </div>
+            </div>
+            <p class="mt-2 text-[11px] text-slate-500">
+              Nominal ini langsung terisi sebagai iuran setiap pendaftar baru dan diterapkan ke semua pendaftar yang belum lunas saat event disimpan.
+            </p>
+          </fieldset>
+
+          <fieldset>
             <legend class="text-xs font-bold text-slate-700">Warna Jersey Aktif (pilih sesuai jumlah tim)</legend>
             <div class="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               ${JERSEY_INVENTORY.map((jersey) => {
@@ -687,63 +756,101 @@ function renderAdminEventTab({ activeEvent, events = [] }) {
               <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
               <span>${isEdit ? 'Simpan Perubahan' : 'Buat Event Baru'}</span>
             </button>
-            ${
-              isEdit
-                ? `<button
-                     type="button"
-                     id="create-new-event-btn"
-                     class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#CFA259] px-4 py-3 text-sm font-extrabold text-[#14331C] hover:bg-[#BE9147]"
-                   >
-                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                     <span>Buat Sebagai Event Baru</span>
-                   </button>`
-                : ''
-            }
+            <button
+              type="button"
+              id="cancel-event-form-btn"
+              class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-extrabold text-slate-700 hover:bg-slate-100"
+            >
+              <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+              <span>Batal</span>
+            </button>
           </div>
         </form>
       </section>
+      ` : ''}
 
-      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:col-span-4">
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div class="border-b border-slate-100 pb-3">
-          <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">Daftar & Hapus Event</h2>
-          <p class="mt-0.5 text-xs text-slate-500">Menghapus event akan menghapus pendaftar, jadwal, dan gol terkait.</p>
+          <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">Daftar Event</h2>
         </div>
 
-        <ul class="mt-3 divide-y divide-slate-100">
+        <div class="mt-3">
+          <table class="w-full border-collapse text-left">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
+                <th scope="col" class="py-2.5 pr-3 font-extrabold">Nama Event</th>
+                <th scope="col" class="w-12 py-2.5 text-center font-extrabold"><span class="sr-only">Aksi</span></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
           ${
             events.length === 0
-              ? `<li class="py-6 text-center text-xs text-slate-500">Belum ada event tersimpan.</li>`
+              ? `<tr><td colspan="2" class="py-6 text-center text-xs text-slate-500">Belum ada event tersimpan.</td></tr>`
               : events
                   .map((evt) => {
-                    const isCurrent = activeEvent?.id === evt.id;
+                    const isCurrent = currentEventId === evt.id;
+                    const statusMeta = getStatusBadgeMeta(evt.status);
                     return `
-                      <li class="flex items-center justify-between gap-2 py-2.5">
-                        <div class="min-w-0">
-                          <p class="truncate text-sm font-bold text-slate-900">
-                            ${escapeHtml(evt.title)}
+                      <tr data-event-row="${escapeHtml(evt.id)}">
+                        <td class="max-w-0 py-3 pr-3">
+                          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <span class="truncate text-sm font-bold text-slate-900">${escapeHtml(evt.title)}</span>
                             ${
                               isCurrent
-                                ? `<span class="ml-1 rounded bg-[#EBF3ED] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1E4D2B]">Aktif</span>`
+                                ? `<span class="rounded bg-[#EBF3ED] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1E4D2B]">Aktif</span>`
                                 : ''
                             }
-                          </p>
-                          <p class="text-[11px] text-slate-500">${escapeHtml(evt.event_date)} • ${escapeHtml(evt.status)}</p>
-                        </div>
-                        <button
-                          type="button"
-                          data-delete-event-open="${escapeHtml(evt.id)}"
-                          data-delete-event-title="${escapeHtml(evt.title)}"
-                          class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#F4C7CD] bg-[#FCECEE] px-2.5 py-1.5 text-xs font-bold text-[#881337] hover:bg-[#F9D8DD]"
-                        >
-                          <i class="fa-solid fa-trash text-[11px]" aria-hidden="true"></i>
-                          <span>Hapus</span>
-                        </button>
-                      </li>
+                            <span class="rounded border px-1.5 py-0.5 text-[10px] font-extrabold ${escapeHtml(statusMeta.classes)}">${escapeHtml(statusMeta.label)}</span>
+                          </div>
+                        </td>
+                        <td class="py-3 text-center align-top">
+                          <div class="relative inline-block" data-event-menu-wrap>
+                            <button
+                              type="button"
+                              data-event-menu-toggle="${escapeHtml(evt.id)}"
+                              aria-haspopup="menu"
+                              aria-expanded="false"
+                              aria-label="Menu aksi ${escapeHtml(evt.title)}"
+                              class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                            >
+                              <i class="fa-solid fa-ellipsis-vertical text-sm" aria-hidden="true"></i>
+                            </button>
+                            <div
+                              data-event-menu="${escapeHtml(evt.id)}"
+                              role="menu"
+                              aria-label="Aksi event ${escapeHtml(evt.title)}"
+                              class="absolute top-full right-0 z-30 mt-1 hidden w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                data-edit-event-open="${escapeHtml(evt.id)}"
+                                class="flex w-full items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-[#EBF3ED]"
+                              >
+                                <i class="fa-solid fa-pen text-[11px]" aria-hidden="true"></i>
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                data-delete-event-open="${escapeHtml(evt.id)}"
+                                data-delete-event-title="${escapeHtml(evt.title)}"
+                                class="flex w-full items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-[#881337] hover:bg-[#FCECEE]"
+                              >
+                                <i class="fa-solid fa-trash text-[11px]" aria-hidden="true"></i>
+                                <span>Hapus</span>
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
                     `;
                   })
                   .join('')
           }
-        </ul>
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
 
@@ -773,7 +880,7 @@ function renderAdminEventTab({ activeEvent, events = [] }) {
 
 export function bindAdminEvents(
   container,
-  { state, adminPin, swapSourceId, onPinSuccess, onLogout, onChangeTab, onSetSwapSource, onRefresh, onNotify, dataService }
+  { state, adminPin, swapSourceId, onPinSuccess, onLogout, onChangeTab, onSetSwapSource, onOpenCreateEvent, onOpenEditEvent, onCloseEventForm, onRefresh, onNotify, dataService }
 ) {
   const pinForm = container.querySelector('#admin-pin-form');
   if (pinForm) {
@@ -995,10 +1102,68 @@ export function bindAdminEvents(
     });
   });
 
+  // Tab: Event — menu titik tiga pada tabel CRUD event
+  const closeEventMenus = () => {
+    container.querySelectorAll('[data-event-menu]').forEach((menu) => menu.classList.add('hidden'));
+    container
+      .querySelectorAll('[data-event-menu-toggle]')
+      .forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+  };
+
+  container.querySelectorAll('[data-event-menu-toggle]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const menu = container.querySelector(
+        `[data-event-menu="${btn.getAttribute('data-event-menu-toggle')}"]`
+      );
+      if (!menu) return;
+      const willOpen = menu.classList.contains('hidden');
+      closeEventMenus();
+      if (willOpen) {
+        menu.classList.remove('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+      }
+    });
+  });
+
+  // Satu handler di document (dipasang sekali per container) untuk klik luar & Esc.
+  if (!container.dataset.eventMenuOutsideBound) {
+    container.dataset.eventMenuOutsideBound = 'true';
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest?.('[data-event-menu-wrap]')) {
+        container.querySelectorAll('[data-event-menu]').forEach((menu) => menu.classList.add('hidden'));
+        container
+          .querySelectorAll('[data-event-menu-toggle]')
+          .forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      container.querySelectorAll('[data-event-menu]').forEach((menu) => menu.classList.add('hidden'));
+      container
+        .querySelectorAll('[data-event-menu-toggle]')
+        .forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+    });
+  }
+
+  container.querySelector('#open-create-event-btn')?.addEventListener('click', () => {
+    onOpenCreateEvent?.();
+  });
+
+  container.querySelectorAll('[data-edit-event-open]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      onOpenEditEvent?.(btn.getAttribute('data-edit-event-open'));
+    });
+  });
+
+  container.querySelector('#cancel-event-form-btn')?.addEventListener('click', () => {
+    onCloseEventForm?.();
+  });
+
   // Tab: Event Form
   const eventForm = container.querySelector('#admin-event-form');
   if (eventForm) {
-    const submitEvent = async (createNew = false) => {
+    const submitEvent = async () => {
       const fd = new FormData(eventForm);
       const teamCount = Number(fd.get('team_count'));
       const jerseys = fd.getAll('active_jerseys').map(String);
@@ -1007,8 +1172,18 @@ export function bindAdminEvents(
         return;
       }
 
+      const feeRegular = Number(fd.get('fee_regular'));
+      const feeGoalkeeper = Number(fd.get('fee_goalkeeper'));
+      if (
+        !Number.isFinite(feeRegular) || feeRegular < 0 ||
+        !Number.isFinite(feeGoalkeeper) || feeGoalkeeper < 0
+      ) {
+        onNotify('Nominal iuran pemain dan kiper harus angka 0 atau lebih.', true);
+        return;
+      }
+
       const payload = {
-        id: createNew ? null : fd.get('event_id') || null,
+        id: fd.get('event_id') || null,
         title: String(fd.get('title')).trim(),
         event_date: String(fd.get('event_date')),
         venue: String(fd.get('venue')).trim(),
@@ -1016,11 +1191,18 @@ export function bindAdminEvents(
         active_jerseys: jerseys,
         match_format: String(fd.get('match_format')),
         status: String(fd.get('status')),
+        fee_regular: Math.trunc(feeRegular),
+        fee_goalkeeper: Math.trunc(feeGoalkeeper),
       };
 
       try {
         await dataService.upsertEvent(adminPin, payload);
-        onNotify(createNew ? 'Event baru berhasil dibuat.' : 'Pengaturan event diperbarui.');
+        onNotify(
+          payload.id
+            ? 'Pengaturan event diperbarui. Iuran diterapkan ke semua pendaftar yang belum lunas.'
+            : 'Event baru berhasil dibuat.'
+        );
+        onCloseEventForm?.();
         await onRefresh(true);
       } catch (err) {
         onNotify(err.message, true);
@@ -1029,11 +1211,7 @@ export function bindAdminEvents(
 
     eventForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      submitEvent(false);
-    });
-
-    container.querySelector('#create-new-event-btn')?.addEventListener('click', () => {
-      submitEvent(true);
+      submitEvent();
     });
   }
 
@@ -1045,6 +1223,7 @@ export function bindAdminEvents(
 
   container.querySelectorAll('[data-delete-event-open]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      closeEventMenus();
       pendingDeleteEventId = btn.getAttribute('data-delete-event-open');
       const title = btn.getAttribute('data-delete-event-title') || 'event ini';
       if (deleteMsg) {
@@ -1066,6 +1245,7 @@ export function bindAdminEvents(
       deleteDialog?.close();
       pendingDeleteEventId = null;
       onNotify('Event berhasil dihapus.');
+      onCloseEventForm?.();
       await onRefresh(true);
     } catch (err) {
       onNotify(err.message, true);

@@ -26,6 +26,37 @@
     outline: 3px solid #cfa259;
     outline-offset: 2px;
   }
+
+  body {
+    font-variant-numeric: tabular-nums;
+  }
+
+  input,
+  select,
+  textarea {
+    caret-color: var(--sw-green);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Cegah auto-zoom iOS saat input fokus di mobile (font kontrol < 16px memicunya).
+   Di luar @layer agar menang dari utility text-xs/text-sm. */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 /* Native modal dialog scroll-chaining prevention */

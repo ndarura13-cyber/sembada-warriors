@@ -27,14 +27,12 @@ export function renderStartingXiCard({ activeEvent, registrations, selectedTeam 
 
   return `
     <section class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
-      <div class="mb-3 flex items-center justify-between gap-2 sm:hidden">
-        <div class="w-full rounded-lg bg-[#CFA259] py-2 text-center text-sm font-extrabold tracking-wide text-[#14331C] uppercase">
-          STARTING XI
-        </div>
-      </div>
+      <h2 class="mb-3 w-full rounded-lg bg-[#CFA259] py-2 text-center text-sm font-extrabold tracking-wide text-[#14331C] uppercase sm:sr-only">
+        Starting XI
+      </h2>
 
       <div
-        role="tablist"
+        role="group"
         aria-label="Pilih warna jersey tim"
         class="grid ${gridColsClass} overflow-hidden rounded-xl border border-slate-200 bg-[#F4F5F3]"
       >
@@ -45,9 +43,8 @@ export function renderStartingXiCard({ activeEvent, registrations, selectedTeam 
             return `
               <button
                 type="button"
-                role="tab"
                 data-team-tab="${escapeHtml(jersey)}"
-                aria-selected="${isSelected ? 'true' : 'false'}"
+                aria-pressed="${isSelected ? 'true' : 'false'}"
                 class="flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide transition-colors sm:text-sm ${
                   isSelected
                     ? 'jersey-tab-active'
@@ -138,7 +135,7 @@ export function renderStartingXiCard({ activeEvent, registrations, selectedTeam 
 
                   <!-- Player Name Below -->
                   <span
-                    class="mt-1 max-w-[82px] truncate rounded px-2 py-0.5 text-center text-[10px] font-extrabold shadow-sm sm:max-w-[96px] sm:text-[11px] ${
+                    class="mt-1 max-w-[68px] truncate rounded px-1.5 py-0.5 text-center text-[10px] font-extrabold shadow-sm sm:max-w-[96px] sm:px-2 sm:text-[11px] ${
                       isAssigned
                         ? 'bg-white text-[#14331C]'
                         : 'bg-white/75 text-slate-600 italic'
@@ -157,7 +154,7 @@ export function renderStartingXiCard({ activeEvent, registrations, selectedTeam 
       <button
         type="button"
         id="download-lineup-btn"
-        class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#CFA259] px-4 py-3 text-sm font-extrabold text-[#14331C] shadow-sm transition-colors hover:bg-[#BE9147]"
+        class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#CFA259] px-4 py-3 text-sm font-extrabold text-[#14331C] shadow-sm transition-colors hover:bg-[#BE9147] disabled:cursor-not-allowed disabled:opacity-60"
       >
         <i class="fa-solid fa-download" aria-hidden="true"></i>
         <span>Download Line-Up (PNG)</span>

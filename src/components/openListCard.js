@@ -55,8 +55,8 @@ export function renderOpenListSummaryCards({ activeEvent, registrations, showJoi
               return `
                 <div class="rounded-lg border px-1 py-1.5 ${
                   full
-                    ? 'border-[#BFE0C8] bg-[#EBF3ED] text-[#1E4D2B]'
-                    : 'border-[#EAD5A8] bg-[#F9F3E6] text-[#78350F]'
+                    ? 'border-[#EAD5A8] bg-[#F9F3E6] text-[#78350F]'
+                    : 'border-[#BFE0C8] bg-[#EBF3ED] text-[#1E4D2B]'
                 }">
                   <div class="text-[11px] font-extrabold">${pos}</div>
                   <div class="text-xs font-bold">${count}/${max}</div>

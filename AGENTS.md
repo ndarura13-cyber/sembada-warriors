@@ -71,11 +71,12 @@ Environment (lihat `.env.example`):
 | `index.html` | Shell HTML, favicon `/logo.png` |
 | `package.json`, `package-lock.json` | Dependensi & scripts (`dev`, `build`, `preview`, `test`, `test:watch`) |
 | `vite.config.js` | Plugin Tailwind + konfigurasi Vitest |
+| `vercel.json` | Rewrite `/s/:code` → `/index.html` untuk link pendek broadcast (format path, tidak bergantung domain) |
 | `.env.example` | Contoh variabel Supabase (versi asli `.env` tidak di-commit) |
 | `.gitignore` | Mengabaikan `node_modules/`, `dist/`, `.env`, `.DS_Store` |
 | `Aplikasi Sembada Warrior.md` | Blueprint/rancangan awal sistem & skema DB. **Dokumen lama** — bisa tidak sinkron dengan kode (mis. kolom timer di `matches` belum ada di blueprint). |
 | `public/logo.png` | Logo, dipakai sebagai favicon |
-| `public/404.html` | Halaman 404 mandiri (CSS/JS/SVG inline, animasi "bola meleset") yang disajikan hosting statis untuk path yang tidak ditemukan; tombol beranda ke `/`. Vite menyalinnya ke `dist/404.html` saat build. Sumber asli disalin dari `../html/404.html` di luar repo |
+| `public/404.html` | Halaman 404 mandiri (CSS/JS/SVG inline, animasi "bola meleset") yang disajikan hosting statis untuk path yang tidak ditemukan **dan** untuk link pendek nonaktif/kedaluwarsa/tidak ditemukan (app me-redirect ke sini); tombol beranda ke `/`. Vite menyalinnya ke `dist/404.html` saat build. Sumber asli disalin dari `../html/404.html` di luar repo |
 | `Documentations/` | Aset presentasi (`Rancangan Aplikasi Sembada Warrior.pptx`, `Preview.jpeg`, `SEMBADA WARRIORS.png`) — tidak dipakai aplikasi |
 | `supabase/schema.sql` | **Sumber kebenaran database**: tabel, view top skor, RLS, helper kuota & validasi PIN, semua RPC, grants, publication Realtime |
 | `tests/` | Test Vitest (lihat bagian 8) |
@@ -84,24 +85,26 @@ Environment (lihat `.env.example`):
 
 | File | Fungsi |
 |---|---|
-| `main.js` | Entry point: `appState` (termasuk `eventFormMode`/`editingEventId` untuk form event admin), hash routing, `loadState()`, `render()` (termasuk skeleton saat loading awal), toast, interval timer 1 detik, subscribe Realtime |
+| `main.js` | Entry point: `appState` (termasuk `eventFormMode`/`editingEventId` untuk form event admin), hash routing (termasuk deep-link `#open-list?event=<id>` dan bootstrap path `/s/:code` untuk short link), `loadState()`, `render()` (termasuk skeleton saat loading awal), toast, interval timer 1 detik, subscribe Realtime |
 | `views/dashboardView.js` | Beranda event aktif: ringkasan, pertandingan, pemilihan tim/jersey |
 | `views/openListView.js` | Formulir pendaftaran (dengan verifikasi nama via datalist/autofill), daftar Open List & WL, sisa kuota posisi |
 | `views/startingXiView.js` | Halaman Starting XI untuk tim terpilih |
 | `views/topSkorView.js` | Klasemen top skor tahunan dengan pemilih tahun |
-| `views/adminView.js` | Panel panitia: gate PIN, lalu 4 tab — `kas` (Open List & Kas, termasuk info iuran reguler vs kiper), `teams` (Pembagian Tim), `matches` (Pertandingan & Timer), `event` (Pengaturan Event: tabel CRUD berisi nama + badge status/"Aktif" + menu titik-tiga Edit/Hapus; tombol Tambah Event besar di atas, form tambah/edit — termasuk iuran — tampil di atas tabel hanya saat dibuka). File view terbesar |
+| `views/adminView.js` | Panel panitia: gate PIN, lalu 5 tab — `kas` (Open List & Kas, termasuk info iuran reguler vs kiper), `teams` (Pembagian Tim), `matches` (Pertandingan & Timer), `event` (Pengaturan Event: tabel CRUD berisi nama + badge status/"Aktif" + menu titik-tiga Edit/Hapus; tombol Tambah Event besar di atas, form tambah/edit — termasuk iuran — tampil di atas tabel hanya saat dibuka), `broadcast` (Link Broadcast: form buat link + tabel link dengan klik/status/kedaluwarsa, Salin terlihat, Share/Ubah Kedaluwarsa/Hapus di menu titik-tiga). File view terbesar |
 | `components/navbar.js` | Navbar, navigasi route, pemilih event aktif, drawer mobile |
 | `components/matchdayCard.js` | Kartu jadwal/pertandingan per event + klasemen mini |
 | `components/openListCard.js` | Kartu ringkasan Open List (kuota, pembayaran) |
 | `components/startingXiCard.js` | Visualisasi formasi 4-3-3 di lapangan + ekspor PNG via `html2canvas-pro` |
+| `components/shareOpenList.js` | Baris tombol share Open List rata-tengah tanpa judul (WhatsApp + native share + Salin Link) yang dipakai kartu Open List di Dashboard & halaman Open List — URL yang dibagikan adalah link pendek aktif event bila ada, selain itu URL panjang ber-`?event=`; bind helper-nya juga menangani tombol salin/share di tab Link Broadcast admin |
 | `lib/constants.js` | Konstanta domain: posisi, label & kuota per tim, slot lapangan, koordinat pitch 4-3-3 (persen), inventaris & gaya warna jersey, `getJerseyStyle()` |
 | `lib/quota.js` | Logika kuota murni: `getPositionQuotas()`, `splitRegistrations()` (aktif vs WL FIFO), `isPositionFull()`, `calculatePaymentSummary()`, helper iuran `getExpectedFee()`/`resolveRegistrationFee()` (default reguler Rp50.000, kiper Rp30.000), `formatRupiahShort/Full()` |
 | `lib/teamBalancer.js` | `assignBalancedTeams()` (pembagian berimbang, RNG bisa di-inject untuk test) dan `swapPlayerSlots()` |
 | `lib/playerAutofill.js` | `findPlayerMatch()` — verifikasi nama ketikan terhadap master pemain di database |
 | `lib/matches.js` | `generateSchedule()` (round-robin / knockout), `calculateStandings()`, `computeMatchTimer()`, `formatClock()`, `formatStageLabel()` (label tahap Bahasa Indonesia) |
-| `services/dataService.js` | Satu-satunya tempat client Supabase dibuat. `fetchAppState()`, `subscribeRealtime()`, `registerPlayer()`, dan wrapper semua RPC admin |
+| `lib/shortLinks.js` | Logika link pendek murni: normalisasi/validasi alias (termasuk reserved words), generate 6 karakter anti-tukar, status aktif/kedaluwarsa, pembangun URL pendek & URL panjang ber-`?event=`, template pesan broadcast WA (emoji hanya di teks share, tanpa kuota) |
+| `services/dataService.js` | Satu-satunya tempat client Supabase dibuat. `fetchAppState()`, `subscribeRealtime()`, `registerPlayer()`, wrapper semua RPC admin, dan RPC short link (`resolveShortLink` publik + CRUD admin ber-PIN) |
 | `utils/dom.js` | `escapeHtml()` (anti-XSS), `formatEventDate()` (locale `id-ID`), `getStatusBadgeMeta()` |
-| `styles/main.css` | Import Tailwind + FontAwesome, CSS variables brand (`--sw-green: #1e4d2b`, `--sw-gold: #cfa259`, dst.), permukaan lapangan (`.pitch-surface`), drawer mobile, focus ring gold, angka tabular global, caret hijau, dukungan `prefers-reduced-motion`, dan font kontrol 16px di mobile (anti auto-zoom) |
+| `styles/main.css` | Import Tailwind + FontAwesome, CSS variables brand (`--sw-green: #1e4d2b`, `--sw-gold: #cfa259`, dst.), permukaan lapangan (`.pitch-surface`), drawer mobile, focus ring gold, angka tabular global, caret hijau, dukungan `prefers-reduced-motion`, dan font kontrol 16px di mobile (anti auto-zoom). Tabel broadcast (class `broadcast-table`) berubah menjadi daftar baris bertumpuk berlabel di bawah breakpoint `lg`, tabel penuh di desktop |
 
 ## 6. Model data & aturan domain
 
@@ -113,6 +116,7 @@ Tabel di `supabase/schema.sql`: `app_settings` (PIN), `players`, `events`, `even
 - **Pendaftaran**: unik per (event, pemain); urut FIFO berdasarkan `registered_at`. Posisi penuh → `is_wl = true` (Waiting List). Slot lapangan valid: `GK, CB_L, CB_R, WB_L, WB_R, CM_L, CM_C, CM_R, WF_L, WF_R, CF`.
 - **Iuran event**: `events.fee_regular` (default 50000) dan `events.fee_goalkeeper` (default 30000), keduanya ≥ 0 dan diisi lewat form event. Penentunya hanya posisi: kiper (GK) memakai iuran kiper, posisi lain memakai iuran reguler — tidak ada pengecualian member lama/panitia.
 - **Pembayaran**: `payment_status` (lunas/belum), `payment_amount` terisi otomatis dari iuran event saat pendaftaran (RPC `register_player_to_event`) dan dapat diubah manual admin per pemain di tab Kas (≥ 0, 0 = gratis), `paid_at` terisi otomatis saat lunas. Setiap `admin_upsert_event` menyimpan event, iuran diterapkan kembali ke **semua** pendaftar yang belum lunas (termasuk WL); pendaftar yang sudah lunas tidak pernah diubah nominalnya.
+- **Link broadcast**: tabel `short_links` (`code` unik huruf besar, `campaign_name`, `event_id` FK cascade, `is_active`, `expires_at`, `clicks_count`, `last_clicked_at`). Alias & target event **immutable** setelah dibuat — hanya toggle aktif dan kedaluwarsa yang bisa diubah. Publik hanya bisa memakai `resolve_short_link` (SECURITY DEFINER; klik hanya tercatat pada redirect sukses, dalam RPC yang sama) dan `get_active_short_link_for_event` (kode aktif terbaru satu event, untuk tombol share publik memilih URL pendek bila ada — selain itu URL panjang ber-`?event=`); pembuatan/pengelolaan lewat RPC `admin_*_short_link*` ber-PIN. Link aktif hanya jika toggle ON dan belum kedaluwarsa; selain itu app mengarahkan ke `/404.html`.
 - **Pertandingan**: `matches` memiliki `stage` (`group | semifinal | third_place | final`), skor, `duration_minutes` (1–120), dan kolom timer (`timer_running`, `timer_started_at`, `timer_elapsed_seconds`). `matches.status`: `scheduled | live | finished`.
 - **Gol**: own goal tetap tercatat, tetapi kredit skor diberikan ke tim lawan dan **tidak** dihitung di top skor tahunan. Skor pertandingan diperbarui di dalam RPC pencatatan/penghapusan gol.
 - **Keamanan**: semua tabel diaktifkan RLS. Publik hanya bisa `SELECT`. `app_settings` sengaja tanpa policy publik. Semua mutasi lewat RPC `SECURITY DEFINER`: publik `register_player_to_event` dan `verify_admin_pin`; sisanya `admin_*` wajib PIN yang diverifikasi di server Postgres oleh `_assert_admin_pin` (PIN tersimpan di `app_settings`, di-seed saat `schema.sql` dijalankan — jangan di-hardcode di frontend).
@@ -128,6 +132,7 @@ PIN admin yang berhasil diverifikasi disimpan di `sessionStorage` dengan key `se
 - **Wajib** `escapeHtml()` dari `src/utils/dom.js` untuk setiap data pengguna (nama pemain, judul event, venue, dll.) yang disisipkan ke HTML.
 - Logika murni (kuota, balancer, jadwal, timer, standings) hidup di `src/lib/` sebagai fungsi impor yang bisa di-test; view sebisa mungkin hanya render + binding.
 - Styling Tailwind utility inline (termasuk arbitrary values seperti `bg-[#1E4D2B]`) dengan paleta brand di CSS variables `main.css` (hijau `#1E4D2B`, emas `#CFA259`). Mobile-first dan responsif. Aksesibilitas diperhatikan: `role`/`aria-*` pada tab & toast, `:focus-visible` bergaya emas.
+- Deep-link event memakai format `#open-list?event=<id>` (parser `parseHashRoute` di `utils/dom.js`) — format lama `#open-list` tetap valid. Path `/s/:code` adalah bootstrap short link (rewrite Vercel di `vercel.json`) yang me-resolve kode lalu `replaceState` ke deep-link itu. Emoji hanya boleh hidup di dalam **teks pesan share** (tersimpan ter-encode di href/data-attr), tidak pernah di tampilan UI.
 - Teks UI berbahasa Indonesia; ikon memakai FontAwesome (`fa-solid ...`), **tanpa emoji/emoticon di string hasil render** (ada test yang memeriksa ini).
 - Jangan memicu re-render penuh untuk hal yang bersifat real-time per detik (timer) atau yang melibatkan input yang sedang diketik — perbarui DOM seperlunya seperti interval timer di `main.js`.
 
@@ -149,7 +154,8 @@ PIN admin yang berhasil diverifikasi disimpan di `sessionStorage` dengan key `se
 | `tests/teamBalancer.test.js` | Distribusi 33 pemain merata ke 3 tim dengan slot unik, WL diabaikan, swap slot |
 | `tests/playerAutofill.test.js` | Pencocokan nama terhadap master pemain |
 | `tests/matches.test.js` | Jadwal Trofeo & knockout, klasemen mini, perhitungan timer & format `MM:SS` |
-| `tests/uiRendering.test.js` | Render semua view (termasuk saat database kosong): tab aktif kontras tinggi + `aria-current`, tanpa emoticon, Starting XI, form Open List, gate PIN admin, tabel CRUD event (menu titik-tiga, form di atas tabel) + form iuran reguler/kiper |
+| `tests/shortLinks.test.js` | Validasi/normalisasi alias & reserved words, generate kode anti-tukar, status link (toggle × kedaluwarsa), pembangun URL, parser deep-link, template pesan broadcast (ada emoji WA, tanpa kuota) |
+| `tests/uiRendering.test.js` | Render semua view (termasuk saat database kosong): tab aktif kontras tinggi + `aria-current`, tanpa emoticon, Starting XI, form Open List, gate PIN admin, tabel CRUD event (menu titik-tiga, form di atas tabel) + form iuran reguler/kiper, tab Link Broadcast, tombol share publik |
 
 Setelah perubahan kode, minimal jalankan `npm test` dan `npm run build`. Untuk perubahan UI, periksa juga kelima route hash (`#dashboard`, `#open-list`, `#starting-xi`, `#top-skor`, `#admin`) secara manual via `npm run dev`.
 

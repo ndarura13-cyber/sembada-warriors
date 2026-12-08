@@ -7,14 +7,14 @@ import { renderStartingXiView, bindStartingXiViewEvents } from './views/starting
 import { renderTopSkorView, bindTopSkorEvents } from './views/topSkorView.js';
 import { renderAdminView, bindAdminEvents } from './views/adminView.js';
 import { computeMatchTimer, formatClock } from './lib/matches.js';
-import { escapeHtml } from './utils/dom.js';
+import { escapeHtml, parseHashRoute } from './utils/dom.js';
 
 const ADMIN_PIN_SESSION_KEY = 'sembada_admin_pin';
 const VALID_ROUTES = ['dashboard', 'open-list', 'starting-xi', 'top-skor', 'admin'];
 
 const appState = {
   route: parseRouteFromHash(),
-  selectedEventId: null,
+  selectedEventId: parseHashRoute(window.location.hash, VALID_ROUTES).eventId,
   selectedTeam: null,
   selectedYear: new Date().getFullYear(),
   adminPin: sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) || '',
@@ -22,6 +22,9 @@ const appState = {
   swapSourceId: null,
   eventFormMode: 'none',
   editingEventId: null,
+  shortLinks: [],
+  shortLinksLoading: false,
+  shortLinksError: null,
   data: {
     events: [],
     activeEvent: null,
@@ -39,8 +42,17 @@ const appState = {
 let toastTimeoutId = null;
 
 function parseRouteFromHash() {
-  const raw = window.location.hash.replace(/^#/, '').trim();
-  return VALID_ROUTES.includes(raw) ? raw : 'dashboard';
+  return parseHashRoute(window.location.hash, VALID_ROUTES).route;
+}
+
+function getShortLinkCodeFromPath(pathname = window.location.pathname) {
+  const match = String(pathname).match(/\/s\/([^/]+)\/?$/);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
 }
 
 function showToast(message, isError = false) {
@@ -103,6 +115,53 @@ async function loadState(resetEventSelection = false) {
   }
 }
 
+async function loadShortLinks() {
+  if (!appState.adminPin) {
+    appState.shortLinks = [];
+    appState.shortLinksError = null;
+    return;
+  }
+  appState.shortLinksLoading = true;
+  appState.shortLinksError = null;
+  render();
+  try {
+    appState.shortLinks = await dataService.listShortLinks(appState.adminPin);
+  } catch (err) {
+    appState.shortLinks = [];
+    appState.shortLinksError = err?.message || 'Gagal memuat link broadcast.';
+  } finally {
+    appState.shortLinksLoading = false;
+    render();
+  }
+}
+
+async function bootstrapShortLink(code) {
+  const basePath = window.location.pathname.replace(/\/s\/[^/]+\/?$/, '');
+  appState.loading = true;
+  appState.loadError = null;
+  render();
+
+  try {
+    const resolved = await dataService.resolveShortLink(code);
+    if (resolved?.status === 'active' && resolved.event_id) {
+      appState.route = 'open-list';
+      appState.selectedEventId = resolved.event_id;
+      window.history.replaceState(
+        {},
+        '',
+        `${basePath}/#open-list?event=${encodeURIComponent(resolved.event_id)}`
+      );
+      await loadState();
+      return;
+    }
+    window.location.replace(`${basePath}/404.html`);
+  } catch (err) {
+    appState.loading = false;
+    appState.loadError = err?.message || 'Gagal membuka link pendek.';
+    render();
+  }
+}
+
 function render() {
   const root = document.getElementById('app');
   if (!root) return;
@@ -133,6 +192,9 @@ function render() {
       swapSourceId: appState.swapSourceId,
       eventFormMode: appState.eventFormMode,
       editingEventId: appState.editingEventId,
+      shortLinks: appState.shortLinks,
+      shortLinksLoading: appState.shortLinksLoading,
+      shortLinksError: appState.shortLinksError,
     });
   }
 
@@ -189,7 +251,11 @@ function render() {
 
 function bindEvents(root) {
   root.querySelector('#retry-load-btn')?.addEventListener('click', () => {
-    loadState();
+    if (getShortLinkCodeFromPath()) {
+      window.location.reload();
+    } else {
+      loadState();
+    }
   });
 
   bindNavbarEvents(root, {
@@ -226,6 +292,7 @@ function bindEvents(root) {
       onRegister: (eventId, playerName, position) =>
         dataService.registerPlayer(eventId, playerName, position),
       onRefresh: () => loadState(),
+      onNotify: showToast,
     });
   } else if (appState.route === 'starting-xi') {
     bindStartingXiViewEvents(root, {
@@ -254,10 +321,13 @@ function bindEvents(root) {
         appState.adminPin = pin;
         sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, pin);
         render();
+        loadShortLinks();
       },
       onLogout: () => {
         appState.adminPin = '';
         appState.swapSourceId = null;
+        appState.shortLinks = [];
+        appState.shortLinksError = null;
         sessionStorage.removeItem(ADMIN_PIN_SESSION_KEY);
         render();
       },
@@ -265,6 +335,9 @@ function bindEvents(root) {
         appState.adminTab = tab;
         appState.swapSourceId = null;
         render();
+        if (tab === 'broadcast') {
+          loadShortLinks();
+        }
       },
       onSetSwapSource: (id) => {
         appState.swapSourceId = id;
@@ -288,6 +361,7 @@ function bindEvents(root) {
         render();
       },
       onRefresh: (resetEvent) => loadState(resetEvent),
+      onRefreshShortLinks: () => loadShortLinks(),
       onNotify: showToast,
     });
   }
@@ -310,12 +384,27 @@ setInterval(() => {
 }, 1000);
 
 window.addEventListener('hashchange', () => {
-  appState.route = parseRouteFromHash();
-  render();
+  const { route, eventId } = parseHashRoute(window.location.hash, VALID_ROUTES);
+  appState.route = route;
+  if (eventId && eventId !== appState.selectedEventId) {
+    appState.selectedEventId = eventId;
+    loadState();
+  } else {
+    render();
+  }
 });
 
 dataService.subscribeRealtime(() => {
   loadState();
 });
 
-loadState();
+if (appState.adminPin) {
+  loadShortLinks();
+}
+
+const bootShortCode = getShortLinkCodeFromPath();
+if (bootShortCode) {
+  bootstrapShortLink(bootShortCode);
+} else {
+  loadState();
+}

@@ -92,6 +92,23 @@ CREATE TABLE IF NOT EXISTS goals (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Link pendek broadcast (/s/KODE). Alias selalu disimpan huruf besar;
+-- target selalu Open List satu event tertentu (FK cascade: event dihapus -> link ikut hilang).
+CREATE TABLE IF NOT EXISTS short_links (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code TEXT NOT NULL UNIQUE CHECK (code ~ '^[A-Z0-9_-]{3,20}$'),
+  campaign_name TEXT,
+  event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  expires_at TIMESTAMPTZ,
+  clicks_count INT4 NOT NULL DEFAULT 0 CHECK (clicks_count >= 0),
+  last_clicked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS short_links_event_id_idx ON short_links(event_id);
+
 -- 3. View Top Skor Tahunan
 CREATE OR REPLACE VIEW annual_top_scorers AS
 SELECT
@@ -115,8 +132,10 @@ ALTER TABLE events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE event_registrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE matches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE goals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE short_links ENABLE ROW LEVEL SECURITY;
 
--- app_settings sengaja TIDAK memiliki policy SELECT untuk anon/authenticated.
+-- app_settings dan short_links sengaja TIDAK memiliki policy SELECT untuk anon/authenticated.
+-- short_links hanya bisa dibaca/diubah lewat RPC (resolve publik terbatas / admin ber-PIN).
 DROP POLICY IF EXISTS "Public read players" ON players;
 CREATE POLICY "Public read players" ON players FOR SELECT USING (TRUE);
 
@@ -162,6 +181,30 @@ BEGIN
     RAISE EXCEPTION 'PIN Admin tidak valid';
   END IF;
 END;
+$$;
+
+CREATE OR REPLACE FUNCTION _short_code_is_reserved(p_code TEXT)
+RETURNS BOOLEAN
+LANGUAGE SQL
+IMMUTABLE
+AS $$
+  SELECT upper(p_code) = ANY (ARRAY[
+    'ADMIN', 'DASHBOARD', 'OPEN-LIST', 'STARTING-XI', 'TOP-SKOR',
+    'S', '404', 'API'
+  ]);
+$$;
+
+-- 6 karakter dari 32 simbol tanpa 0/O/1/I yang mudah tertukar saat dibaca.
+CREATE OR REPLACE FUNCTION _generate_short_code()
+RETURNS TEXT
+LANGUAGE SQL
+VOLATILE
+AS $$
+  SELECT string_agg(
+    substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', floor(random() * 32)::int + 1, 1),
+    ''
+  )
+  FROM generate_series(1, 6);
 $$;
 
 -- 6. Public RPCs
@@ -245,6 +288,66 @@ BEGIN
     'registration', to_jsonb(v_reg),
     'player', to_jsonb(v_player)
   );
+END;
+$$;
+
+-- Resolusi publik link pendek: hanya mengembalikan event_id (tanpa data sensitif).
+-- Satu-satunya tempat klik dicatat, dalam transaksi yang sama dengan pembacaan link,
+-- sehingga hitungan klik tidak bisa dimanipulasi lewat panggilan update terpisah.
+CREATE OR REPLACE FUNCTION resolve_short_link(p_code TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_link short_links%ROWTYPE;
+BEGIN
+  SELECT * INTO v_link
+  FROM short_links
+  WHERE code = upper(trim(coalesce(p_code, '')));
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+
+  IF NOT v_link.is_active OR (v_link.expires_at IS NOT NULL AND v_link.expires_at <= now()) THEN
+    RETURN jsonb_build_object('status', 'inactive', 'code', v_link.code);
+  END IF;
+
+  UPDATE short_links
+  SET clicks_count = clicks_count + 1,
+      last_clicked_at = now(),
+      updated_at = now()
+  WHERE id = v_link.id;
+
+  RETURN jsonb_build_object('status', 'active', 'code', v_link.code, 'event_id', v_link.event_id);
+END;
+$$;
+
+-- Link aktif terbaru untuk satu event (dipakai tombol share publik memilih
+-- URL pendek bila ada, selain itu URL panjang). Hanya kode yang dikembalikan.
+CREATE OR REPLACE FUNCTION get_active_short_link_for_event(p_event_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_code TEXT;
+BEGIN
+  SELECT code INTO v_code
+  FROM short_links
+  WHERE event_id = p_event_id
+    AND is_active = TRUE
+    AND (expires_at IS NULL OR expires_at > now())
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  IF v_code IS NULL THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+  RETURN jsonb_build_object('status', 'active', 'code', v_code);
 END;
 $$;
 
@@ -665,6 +768,146 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION admin_list_short_links(p_pin TEXT)
+RETURNS SETOF short_links
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM _assert_admin_pin(p_pin);
+  RETURN QUERY SELECT * FROM short_links ORDER BY created_at DESC;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_create_short_link(
+  p_pin TEXT,
+  p_code TEXT,
+  p_campaign_name TEXT,
+  p_event_id UUID,
+  p_expires_at TIMESTAMPTZ
+)
+RETURNS short_links
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_event events%ROWTYPE;
+  v_code TEXT := upper(trim(coalesce(p_code, '')));
+  v_campaign TEXT := nullif(trim(coalesce(p_campaign_name, '')), '');
+  v_res short_links%ROWTYPE;
+  v_attempt INT;
+BEGIN
+  PERFORM _assert_admin_pin(p_pin);
+
+  SELECT * INTO v_event FROM events WHERE id = p_event_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Event tidak ditemukan';
+  END IF;
+  IF v_event.status = 'finished' THEN
+    RAISE EXCEPTION 'Event sudah selesai; pilih event yang masih dibuka';
+  END IF;
+
+  IF v_code <> '' THEN
+    IF v_code !~ '^[A-Z0-9_-]{3,20}$' THEN
+      RAISE EXCEPTION 'Alias harus 3-20 karakter: huruf, angka, tanda hubung (-), atau garis bawah (_)';
+    END IF;
+    IF _short_code_is_reserved(v_code) THEN
+      RAISE EXCEPTION 'Alias "%" adalah kata cadangan dan tidak bisa dipakai', v_code;
+    END IF;
+    IF EXISTS (SELECT 1 FROM short_links WHERE code = v_code) THEN
+      RAISE EXCEPTION 'Alias "%" sudah dipakai link lain', v_code;
+    END IF;
+
+    INSERT INTO short_links (code, campaign_name, event_id, is_active, expires_at)
+    VALUES (v_code, v_campaign, p_event_id, TRUE, p_expires_at)
+    RETURNING * INTO v_res;
+    RETURN v_res;
+  END IF;
+
+  FOR v_attempt IN 1..10 LOOP
+    v_code := _generate_short_code();
+    BEGIN
+      INSERT INTO short_links (code, campaign_name, event_id, is_active, expires_at)
+      VALUES (v_code, v_campaign, p_event_id, TRUE, p_expires_at)
+      RETURNING * INTO v_res;
+      RETURN v_res;
+    EXCEPTION WHEN unique_violation THEN
+      -- tabrakan acak: coba kode berikutnya
+    END;
+  END LOOP;
+
+  RAISE EXCEPTION 'Gagal membuat kode otomatis; coba lagi';
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_set_short_link_active(
+  p_pin TEXT,
+  p_link_id UUID,
+  p_is_active BOOLEAN
+)
+RETURNS short_links
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_res short_links%ROWTYPE;
+BEGIN
+  PERFORM _assert_admin_pin(p_pin);
+  UPDATE short_links
+  SET is_active = p_is_active, updated_at = now()
+  WHERE id = p_link_id
+  RETURNING * INTO v_res;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Link tidak ditemukan';
+  END IF;
+  RETURN v_res;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_update_short_link_expiry(
+  p_pin TEXT,
+  p_link_id UUID,
+  p_expires_at TIMESTAMPTZ
+)
+RETURNS short_links
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_res short_links%ROWTYPE;
+BEGIN
+  PERFORM _assert_admin_pin(p_pin);
+  UPDATE short_links
+  SET expires_at = p_expires_at, updated_at = now()
+  WHERE id = p_link_id
+  RETURNING * INTO v_res;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Link tidak ditemukan';
+  END IF;
+  RETURN v_res;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_delete_short_link(
+  p_pin TEXT,
+  p_link_id UUID
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM _assert_admin_pin(p_pin);
+  DELETE FROM short_links WHERE id = p_link_id;
+  RETURN TRUE;
+END;
+$$;
+
 -- 8. Realtime Publication
 DO $$
 BEGIN
@@ -680,13 +923,18 @@ END $$;
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 
 REVOKE ALL ON TABLE app_settings FROM anon, authenticated;
+REVOKE ALL ON TABLE short_links FROM anon, authenticated;
 REVOKE ALL ON FUNCTION _assert_admin_pin(TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _short_code_is_reserved(TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION _generate_short_code() FROM PUBLIC, anon, authenticated;
 
 GRANT SELECT ON TABLE players, events, event_registrations, matches, goals TO anon, authenticated;
 GRANT SELECT ON annual_top_scorers TO anon, authenticated;
 
 GRANT EXECUTE ON FUNCTION verify_admin_pin(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION register_player_to_event(UUID, TEXT, player_position) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION resolve_short_link(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION get_active_short_link_for_event(UUID) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_upsert_event(TEXT, UUID, TEXT, DATE, TEXT, INT2, TEXT[], TEXT, TEXT, INT4, INT4) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_update_payment(TEXT, UUID, BOOLEAN, INT4) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_promote_wl(TEXT, UUID) TO anon, authenticated;
@@ -699,3 +947,8 @@ GRANT EXECUTE ON FUNCTION admin_record_goal(TEXT, UUID, UUID, TEXT, BOOLEAN) TO 
 GRANT EXECUTE ON FUNCTION admin_delete_goal(TEXT, UUID) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_change_pin(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_delete_event(TEXT, UUID) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_list_short_links(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_create_short_link(TEXT, TEXT, TEXT, UUID, TIMESTAMPTZ) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_set_short_link_active(TEXT, UUID, BOOLEAN) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_update_short_link_expiry(TEXT, UUID, TIMESTAMPTZ) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_delete_short_link(TEXT, UUID) TO anon, authenticated;

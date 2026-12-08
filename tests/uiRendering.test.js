@@ -292,6 +292,75 @@ describe('UI rendering & constraints', () => {
     expect(topSkorHtml).toContain('whitespace-nowrap');
   });
 
+  it('renders public share buttons on the Open List card with an event deep-link', () => {
+    const html = renderDashboardView({ state: buildSampleState(), selectedTeam: 'Merah' });
+    expect(html).not.toContain('Bagikan Open List ini');
+    expect(html).toContain('flex flex-wrap justify-center gap-2');
+    expect(html).toContain('https://wa.me/?text=');
+    expect(html).toContain('#open-list?event=evt-15');
+    expect(html).toContain('data-share-native');
+    expect(EMOJI_REGEX.test(html)).toBe(false);
+  });
+
+  it('uses the short link for public sharing when an active code exists for the event', () => {
+    const state = { ...buildSampleState(), activeShortLinkCode: 'WARRIORS' };
+    const html = renderDashboardView({ state, selectedTeam: 'Merah' });
+    expect(html).toContain('/s/WARRIORS');
+    expect(html).not.toContain('#open-list?event=evt-15');
+  });
+
+  it('renders the Link Broadcast admin tab: create form, table, copy + dot-menu actions', () => {
+    const state = buildSampleState();
+    state.events = [
+      ...state.events,
+      {
+        id: 'evt-old',
+        title: 'Event Lama',
+        event_date: '2026-01-04',
+        venue: 'Lapangan Lama',
+        team_count: 3,
+        active_jerseys: ['Merah', 'Biru', 'Hitam'],
+        match_format: 'round_robin',
+        status: 'finished',
+        fee_regular: 40000,
+        fee_goalkeeper: 20000,
+      },
+    ];
+    const html = renderAdminView({
+      state,
+      adminPin: '1928',
+      adminTab: 'broadcast',
+      swapSourceId: null,
+      shortLinks: [
+        {
+          id: 'sl-1',
+          code: 'WARRIORS',
+          campaign_name: 'Broadcast WA',
+          event_id: 'evt-15',
+          is_active: true,
+          expires_at: '2026-12-20T23:59:00Z',
+          clicks_count: 12,
+          last_clicked_at: '2026-12-10T01:00:00Z',
+        },
+      ],
+    });
+    expect(html).toContain('Buat Link Broadcast');
+    expect(html).toContain('id="short-link-form"');
+    expect(html).toContain('value="2026-12-06T23:59"');
+    expect(html).not.toContain('Event Lama');
+    expect(html).toContain('/s/WARRIORS');
+    expect(html).toContain('Broadcast WA');
+    expect(html).toContain('Aktif');
+    expect(html).toContain('data-copy-share-url=');
+    expect(html).toContain('Share WhatsApp');
+    expect(html).toContain('Nonaktifkan');
+    expect(html).toContain('Ubah Kedaluwarsa');
+    expect(html).toContain('data-delete-short-open="sl-1"');
+    expect(html).toContain('broadcast-table');
+    expect(html).toContain('data-label="Event"');
+    expect(EMOJI_REGEX.test(html)).toBe(false);
+  });
+
   it('renders all views safely when activeEvent is null (empty database)', () => {
     const emptyState = {
       events: [],

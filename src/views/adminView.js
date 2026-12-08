@@ -8,16 +8,45 @@ import {
 } from '../lib/quota.js';
 import { assignBalancedTeams, swapPlayerSlots } from '../lib/teamBalancer.js';
 import { computeMatchTimer, formatClock, formatStageLabel, generateSchedule } from '../lib/matches.js';
-import { escapeHtml, getStatusBadgeMeta } from '../utils/dom.js';
+import { escapeHtml, formatEventDate, getStatusBadgeMeta } from '../utils/dom.js';
+import {
+  buildBroadcastMessage,
+  buildShortLinkUrl,
+  getShortCodeValidationError,
+  getShortLinkStatus,
+} from '../lib/shortLinks.js';
+import { bindShareOpenList } from '../components/shareOpenList.js';
 
 const ADMIN_TABS = [
   { id: 'kas', label: 'Open List & Kas', icon: 'fa-solid fa-wallet' },
   { id: 'teams', label: 'Pembagian Tim', icon: 'fa-solid fa-shuffle' },
   { id: 'matches', label: 'Pertandingan & Timer', icon: 'fa-solid fa-stopwatch' },
   { id: 'event', label: 'Pengaturan Event', icon: 'fa-solid fa-calendar-plus' },
+  { id: 'broadcast', label: 'Link Broadcast', icon: 'fa-solid fa-link' },
 ];
 
-export function renderAdminView({ state, adminPin, adminTab, swapSourceId, eventFormMode = 'none', editingEventId = null }) {
+function formatShortLinkDateTime(value) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function toDateTimeLocalValue(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function renderAdminView({ state, adminPin, adminTab, swapSourceId, eventFormMode = 'none', editingEventId = null, shortLinks = [], shortLinksLoading = false, shortLinksError = null }) {
   if (!adminPin) {
     return `
       <div class="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -100,7 +129,7 @@ export function renderAdminView({ state, adminPin, adminTab, swapSourceId, event
         </button>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4" role="tablist" aria-label="Menu Admin">
+      <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-5" role="tablist" aria-label="Menu Admin">
         ${ADMIN_TABS.map((tab) => {
           const active = adminTab === tab.id;
           return `
@@ -133,7 +162,9 @@ export function renderAdminView({ state, adminPin, adminTab, swapSourceId, event
             ? renderAdminTeamsTab({ activeEvent, registrations, swapSourceId })
             : adminTab === 'matches'
               ? renderAdminMatchesTab({ activeEvent, registrations, matches, goals })
-              : renderAdminEventTab({ activeEvent, events, eventFormMode, editingEventId })
+              : adminTab === 'broadcast'
+                ? renderAdminBroadcastTab({ events, shortLinks, shortLinksLoading, shortLinksError })
+                : renderAdminEventTab({ activeEvent, events, eventFormMode, editingEventId })
       }
     </div>
   `;
@@ -586,6 +617,261 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
   `;
 }
 
+function renderAdminBroadcastTab({ events = [], shortLinks = [], shortLinksLoading = false, shortLinksError = null }) {
+  const eligibleEvents = events.filter((evt) => evt.status !== 'finished');
+  const baseUrl = globalThis.location
+    ? `${globalThis.location.origin}${globalThis.location.pathname.replace(/\/s\/[^/]+\/?$/, '')}`
+    : '';
+  const defaultExpiry = eligibleEvents[0]?.event_date ? `${eligibleEvents[0].event_date}T23:59` : '';
+
+  return `
+    <div class="space-y-4">
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">Buat Link Broadcast</h2>
+
+        <form id="short-link-form" class="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div>
+            <label for="short-link-campaign" class="block text-xs font-bold text-slate-700">Nama Kampanye (opsional)</label>
+            <input
+              type="text"
+              id="short-link-campaign"
+              name="campaign_name"
+              maxlength="80"
+              placeholder="Broadcast WA Maret"
+              class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label for="short-link-code" class="block text-xs font-bold text-slate-700">Alias Link (opsional)</label>
+            <input
+              type="text"
+              id="short-link-code"
+              name="code"
+              maxlength="20"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Isikan dengan 3–20 karakter: huruf, angka"
+              aria-describedby="short-link-code-help"
+              class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label for="short-link-event" class="block text-xs font-bold text-slate-700">Event Tujuan</label>
+            <select
+              id="short-link-event"
+              name="event_id"
+              required
+              class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+            >
+              ${eligibleEvents
+                .map(
+                  (evt) => `<option value="${escapeHtml(evt.id)}" data-event-date="${escapeHtml(evt.event_date || '')}">${escapeHtml(evt.title)} (${escapeHtml(formatEventDate(evt.event_date))})</option>`
+                )
+                .join('')}
+            </select>
+          </div>
+
+          <div>
+            <label for="short-link-expires-at" class="block text-xs font-bold text-slate-700">Kedaluwarsa (opsional)</label>
+            <input
+              type="datetime-local"
+              id="short-link-expires-at"
+              name="expires_at"
+              value="${escapeHtml(defaultExpiry)}"
+              class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+            />
+          </div>
+
+          <div id="short-link-form-error" role="alert" class="hidden rounded-xl border border-[#F4C7CD] bg-[#FCECEE] p-3 text-xs font-semibold text-[#881337] sm:col-span-2"></div>
+
+          <button
+            type="submit"
+            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#1E4D2B] px-4 py-3 text-sm font-extrabold text-white transition-colors hover:bg-[#14331C] disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2"
+          >
+            <i class="fa-solid fa-link" aria-hidden="true"></i>
+            <span>Buat Link</span>
+          </button>
+        </form>
+      </section>
+
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <h2 class="border-b border-slate-100 pb-3 text-sm font-extrabold text-[#1E4D2B] uppercase">Daftar Link Broadcast</h2>
+
+        ${
+          shortLinksLoading
+            ? `<p class="flex items-center justify-center gap-2 py-8 text-xs font-semibold text-slate-500"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Memuat link broadcast...</span></p>`
+            : shortLinksError
+              ? `<div role="alert" class="mt-3 rounded-xl border border-[#F4C7CD] bg-[#FCECEE] p-4 text-xs font-semibold text-[#881337]">${escapeHtml(shortLinksError)}</div>`
+              : shortLinks.length === 0
+                ? `<p class="py-6 text-center text-xs text-slate-500">Belum ada link broadcast. Buat link pertamamu lewat form di atas.</p>`
+                : `<div class="mt-3">
+                    <table class="broadcast-table w-full border-collapse text-left">
+                      <thead>
+                        <tr class="border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
+                          <th scope="col" class="py-2.5 pr-3 font-extrabold">Link</th>
+                          <th scope="col" class="py-2.5 pr-3 font-extrabold">Event</th>
+                          <th scope="col" class="py-2.5 pr-3 font-extrabold">Status</th>
+                          <th scope="col" class="py-2.5 pr-3 font-extrabold">Klik</th>
+                          <th scope="col" class="py-2.5 pr-3 font-extrabold">Kedaluwarsa</th>
+                          <th scope="col" class="w-28 py-2.5 text-center font-extrabold"><span class="sr-only">Aksi</span></th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100">
+                        ${shortLinks
+                          .map((link, idx) => {
+                            const event = events.find((evt) => evt.id === link.event_id) || null;
+                            const status = getShortLinkStatus(link);
+                            const shortUrl = buildShortLinkUrl(link.code, baseUrl);
+                            const message = event ? buildBroadcastMessage(event, shortUrl) : '';
+                            const menuPosition =
+                              idx >= shortLinks.length - 2 ? 'bottom-full mb-1' : 'top-full mt-1';
+                            return `
+                              <tr data-short-link-row="${escapeHtml(link.id)}">
+                                <td class="py-3 pr-3 align-top">
+                                  <p class="text-sm font-extrabold break-all text-slate-900">/s/${escapeHtml(link.code)}</p>
+                                  ${link.campaign_name ? `<p class="mt-0.5 text-[11px] text-slate-500">${escapeHtml(link.campaign_name)}</p>` : ''}
+                                </td>
+                                <td class="py-3 pr-3 align-top" data-label="Event">
+                                  <p class="text-sm font-bold text-slate-800">${escapeHtml(event?.title || 'Event terhapus')}</p>
+                                  <p class="mt-0.5 text-[11px] text-slate-500">${escapeHtml(formatEventDate(event?.event_date))}</p>
+                                </td>
+                                <td class="py-3 pr-3 align-top" data-label="Status">
+                                  <span class="inline-flex rounded border px-1.5 py-0.5 text-[10px] font-extrabold ${escapeHtml(status.classes)}">${escapeHtml(status.label)}</span>
+                                </td>
+                                <td class="py-3 pr-3 align-top" data-label="Klik">
+                                  <p class="text-sm font-extrabold text-slate-900">${Number(link.clicks_count || 0).toLocaleString('id-ID')}</p>
+                                  <p class="mt-0.5 text-[11px] text-slate-500">${link.last_clicked_at ? `Terakhir ${escapeHtml(formatShortLinkDateTime(link.last_clicked_at))}` : 'Belum pernah diklik'}</p>
+                                </td>
+                                <td class="py-3 pr-3 align-top text-xs font-semibold text-slate-600" data-label="Kedaluwarsa">
+                                  ${link.expires_at ? escapeHtml(formatShortLinkDateTime(link.expires_at)) : 'Tanpa kedaluwarsa'}
+                                </td>
+                                <td class="py-3 align-top">
+                                  <div class="flex items-center justify-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      data-copy-share-url="${escapeHtml(shortUrl)}"
+                                      aria-label="Salin link /s/${escapeHtml(link.code)}"
+                                      title="Salin link"
+                                      class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#BFE0C8] bg-[#EBF3ED] text-[#1E4D2B] hover:bg-[#DCECE0]"
+                                    >
+                                      <i class="fa-solid fa-copy text-xs" aria-hidden="true"></i>
+                                    </button>
+                                    <div class="relative inline-block" data-short-menu-wrap>
+                                      <button
+                                        type="button"
+                                        data-short-menu-toggle="${escapeHtml(link.id)}"
+                                        aria-haspopup="menu"
+                                        aria-expanded="false"
+                                        aria-label="Menu aksi link /s/${escapeHtml(link.code)}"
+                                        class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                                      >
+                                        <i class="fa-solid fa-ellipsis-vertical text-sm" aria-hidden="true"></i>
+                                      </button>
+                                      <div
+                                        data-short-menu="${escapeHtml(link.id)}"
+                                        role="menu"
+                                        aria-label="Aksi link /s/${escapeHtml(link.code)}"
+                                        class="absolute ${menuPosition} right-0 z-30 hidden w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl"
+                                      >
+                                        <a
+                                          href="https://wa.me/?text=${escapeHtml(encodeURIComponent(message))}"
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          role="menuitem"
+                                          class="flex w-full items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-[#EBF3ED]"
+                                        >
+                                          <i class="fa-brands fa-whatsapp text-sm" aria-hidden="true"></i>
+                                          <span>Share WhatsApp</span>
+                                        </a>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          data-share-native
+                                          data-share-title="${escapeHtml(event?.title || '')}"
+                                          data-share-text="${escapeHtml(encodeURIComponent(message))}"
+                                          data-share-url="${escapeHtml(shortUrl)}"
+                                          class="flex w-full items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-[#EBF3ED]"
+                                        >
+                                          <i class="fa-solid fa-share-nodes text-xs" aria-hidden="true"></i>
+                                          <span>Bagikan...</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          data-short-toggle-active="${escapeHtml(link.id)}"
+                                          data-current-active="${link.is_active === false ? 'false' : 'true'}"
+                                          class="flex w-full items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-[#EBF3ED]"
+                                        >
+                                          <i class="fa-solid ${link.is_active === false ? 'fa-eye' : 'fa-eye-slash'} text-xs" aria-hidden="true"></i>
+                                          <span>${link.is_active === false ? 'Aktifkan' : 'Nonaktifkan'}</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          data-short-edit-expiry="${escapeHtml(link.id)}"
+                                          data-short-expires-at="${escapeHtml(link.expires_at || '')}"
+                                          class="flex w-full items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-[#EBF3ED]"
+                                        >
+                                          <i class="fa-regular fa-calendar text-xs" aria-hidden="true"></i>
+                                          <span>Ubah Kedaluwarsa</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          data-delete-short-open="${escapeHtml(link.id)}"
+                                          data-delete-short-code="${escapeHtml(link.code)}"
+                                          class="flex w-full items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-[#881337] hover:bg-[#FCECEE]"
+                                        >
+                                          <i class="fa-solid fa-trash text-xs" aria-hidden="true"></i>
+                                          <span>Hapus</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            `;
+                          })
+                          .join('')}
+                      </tbody>
+                    </table>
+                  </div>`
+        }
+      </section>
+
+      <dialog id="short-expiry-dialog" aria-labelledby="short-expiry-title" class="m-auto w-[min(92dvw,26rem)] rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+        <h3 id="short-expiry-title" class="text-base font-extrabold text-[#14331C]">Ubah Kedaluwarsa</h3>
+        <form id="short-expiry-form" class="mt-3">
+          <input type="hidden" id="short-expiry-link-id" value="" />
+          <label for="short-expiry-input" class="block text-xs font-bold text-slate-700">Berlaku sampai</label>
+          <input
+            type="datetime-local"
+            id="short-expiry-input"
+            class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+          />
+          <p class="mt-1.5 text-[11px] text-slate-500">Kosongkan untuk tanpa kedaluwarsa.</p>
+          <div class="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" id="short-expiry-clear" class="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">Hapus Kedaluwarsa</button>
+            <button type="button" id="short-expiry-cancel" class="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">Batal</button>
+            <button type="submit" class="inline-flex min-h-10 items-center rounded-xl bg-[#1E4D2B] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]">Simpan</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="delete-short-link-dialog" aria-labelledby="delete-short-link-title" class="m-auto w-[min(92dvw,26rem)] rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+        <h3 id="delete-short-link-title" class="text-base font-extrabold text-[#881337]">Hapus Link?</h3>
+        <p id="delete-short-link-message" class="mt-2 text-xs font-medium text-slate-600"></p>
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" id="delete-short-link-cancel" autofocus class="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">Batal</button>
+          <button type="button" id="delete-short-link-confirm" class="inline-flex min-h-10 items-center rounded-xl bg-[#B91C1C] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#991B1B]">Ya, Hapus Link</button>
+        </div>
+      </dialog>
+    </div>
+  `;
+}
+
 function renderAdminEventTab({ activeEvent, events = [], eventFormMode = 'none', editingEventId = null }) {
   const editingEvent =
     eventFormMode === 'edit' ? events.find((evt) => evt.id === editingEventId) || null : null;
@@ -880,7 +1166,7 @@ function renderAdminEventTab({ activeEvent, events = [], eventFormMode = 'none',
 
 export function bindAdminEvents(
   container,
-  { state, adminPin, swapSourceId, onPinSuccess, onLogout, onChangeTab, onSetSwapSource, onOpenCreateEvent, onOpenEditEvent, onCloseEventForm, onRefresh, onNotify, dataService }
+  { state, adminPin, swapSourceId, onPinSuccess, onLogout, onChangeTab, onSetSwapSource, onOpenCreateEvent, onOpenEditEvent, onCloseEventForm, onRefresh, onRefreshShortLinks, onNotify, dataService }
 ) {
   const pinForm = container.querySelector('#admin-pin-form');
   if (pinForm) {
@@ -924,6 +1210,8 @@ export function bindAdminEvents(
   container.querySelectorAll('[data-admin-tab]').forEach((btn) => {
     btn.addEventListener('click', () => onChangeTab(btn.getAttribute('data-admin-tab')));
   });
+
+  bindShareOpenList(container, { onNotify });
 
   // Tab: Kas & WL
   container.querySelectorAll('[data-toggle-pay]').forEach((btn) => {
@@ -1214,6 +1502,205 @@ export function bindAdminEvents(
       submitEvent();
     });
   }
+
+  // Tab: Link Broadcast — menu titik tiga, form buat link, dialog kedaluwarsa & hapus
+  const closeShortMenus = () => {
+    container.querySelectorAll('[data-short-menu]').forEach((menu) => menu.classList.add('hidden'));
+    container
+      .querySelectorAll('[data-short-menu-toggle]')
+      .forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+  };
+
+  container.querySelectorAll('[data-short-menu-toggle]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const menu = container.querySelector(
+        `[data-short-menu="${btn.getAttribute('data-short-menu-toggle')}"]`
+      );
+      if (!menu) return;
+      const willOpen = menu.classList.contains('hidden');
+      closeShortMenus();
+      if (willOpen) {
+        menu.classList.remove('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+      }
+    });
+  });
+
+  if (!container.dataset.shortMenuOutsideBound) {
+    container.dataset.shortMenuOutsideBound = 'true';
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest?.('[data-short-menu-wrap]')) {
+        container.querySelectorAll('[data-short-menu]').forEach((menu) => menu.classList.add('hidden'));
+        container
+          .querySelectorAll('[data-short-menu-toggle]')
+          .forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      container.querySelectorAll('[data-short-menu]').forEach((menu) => menu.classList.add('hidden'));
+      container
+        .querySelectorAll('[data-short-menu-toggle]')
+        .forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+    });
+  }
+
+  const shortLinkForm = container.querySelector('#short-link-form');
+  if (shortLinkForm) {
+    const shortFormError = container.querySelector('#short-link-form-error');
+    const shortEventSelect = container.querySelector('#short-link-event');
+    const shortExpiryInput = container.querySelector('#short-link-expires-at');
+    let expiryManuallyEdited = false;
+
+    const showShortFormError = (message) => {
+      if (!shortFormError) return;
+      shortFormError.textContent = message;
+      shortFormError.classList.remove('hidden');
+    };
+
+    shortExpiryInput?.addEventListener('input', () => {
+      expiryManuallyEdited = true;
+    });
+
+    shortEventSelect?.addEventListener('change', () => {
+      if (expiryManuallyEdited || !shortExpiryInput) return;
+      const eventDate = shortEventSelect.selectedOptions?.[0]?.dataset?.eventDate;
+      if (eventDate) {
+        shortExpiryInput.value = `${eventDate}T23:59`;
+      }
+    });
+
+    shortLinkForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      shortFormError?.classList.add('hidden');
+
+      const fd = new FormData(shortLinkForm);
+      const validationError = getShortCodeValidationError(fd.get('code'));
+      if (validationError) {
+        showShortFormError(validationError);
+        container.querySelector('#short-link-code')?.focus();
+        return;
+      }
+
+      const expiresRaw = String(fd.get('expires_at') || '').trim();
+      const expiresDate = expiresRaw ? new Date(expiresRaw) : null;
+      if (expiresDate && Number.isNaN(expiresDate.getTime())) {
+        showShortFormError('Tanggal kedaluwarsa tidak valid.');
+        return;
+      }
+
+      try {
+        await dataService.createShortLink(adminPin, {
+          code: String(fd.get('code') || '').trim(),
+          campaignName: String(fd.get('campaign_name') || '').trim(),
+          eventId: String(fd.get('event_id') || ''),
+          expiresAt: expiresDate ? expiresDate.toISOString() : null,
+        });
+        onNotify('Link broadcast berhasil dibuat.');
+        shortLinkForm.reset();
+        expiryManuallyEdited = false;
+        await onRefreshShortLinks?.();
+      } catch (err) {
+        showShortFormError(err.message || 'Gagal membuat link broadcast.');
+      }
+    });
+  }
+
+  container.querySelectorAll('[data-short-toggle-active]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const linkId = btn.getAttribute('data-short-toggle-active');
+      const nextActive = btn.getAttribute('data-current-active') !== 'true';
+      closeShortMenus();
+      try {
+        await dataService.setShortLinkActive(adminPin, linkId, nextActive);
+        onNotify(nextActive ? 'Link diaktifkan.' : 'Link dinonaktifkan.');
+        await onRefreshShortLinks?.();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  const expiryDialog = container.querySelector('#short-expiry-dialog');
+  const expiryForm = container.querySelector('#short-expiry-form');
+  const expiryLinkIdInput = container.querySelector('#short-expiry-link-id');
+  const expiryInput = container.querySelector('#short-expiry-input');
+
+  container.querySelectorAll('[data-short-edit-expiry]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      closeShortMenus();
+      if (!expiryDialog || !expiryLinkIdInput || !expiryInput) return;
+      expiryLinkIdInput.value = btn.getAttribute('data-short-edit-expiry') || '';
+      expiryInput.value = toDateTimeLocalValue(btn.getAttribute('data-short-expires-at') || '');
+      expiryDialog.showModal();
+    });
+  });
+
+  container.querySelector('#short-expiry-cancel')?.addEventListener('click', () => {
+    expiryDialog?.close();
+  });
+
+  container.querySelector('#short-expiry-clear')?.addEventListener('click', () => {
+    if (expiryInput) expiryInput.value = '';
+    expiryForm?.requestSubmit();
+  });
+
+  expiryForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const linkId = expiryLinkIdInput?.value || '';
+    if (!linkId) return;
+    const raw = String(expiryInput?.value || '').trim();
+    const date = raw ? new Date(raw) : null;
+    if (date && Number.isNaN(date.getTime())) {
+      onNotify('Tanggal kedaluwarsa tidak valid.', true);
+      return;
+    }
+    try {
+      await dataService.updateShortLinkExpiry(adminPin, linkId, date ? date.toISOString() : null);
+      expiryDialog?.close();
+      onNotify('Kedaluwarsa link diperbarui.');
+      await onRefreshShortLinks?.();
+    } catch (err) {
+      onNotify(err.message, true);
+    }
+  });
+
+  const deleteShortDialog = container.querySelector('#delete-short-link-dialog');
+  const deleteShortMsg = container.querySelector('#delete-short-link-message');
+  const deleteShortCancelBtn = container.querySelector('#delete-short-link-cancel');
+  const deleteShortConfirmBtn = container.querySelector('#delete-short-link-confirm');
+  let pendingDeleteShortId = null;
+
+  container.querySelectorAll('[data-delete-short-open]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      closeShortMenus();
+      pendingDeleteShortId = btn.getAttribute('data-delete-short-open');
+      const code = btn.getAttribute('data-delete-short-code') || 'ini';
+      if (deleteShortMsg) {
+        deleteShortMsg.textContent = `Anda yakin ingin menghapus link /s/${code}? Link ini tidak akan bisa dibuka lagi.`;
+      }
+      deleteShortDialog?.showModal();
+    });
+  });
+
+  deleteShortCancelBtn?.addEventListener('click', () => {
+    pendingDeleteShortId = null;
+    deleteShortDialog?.close();
+  });
+
+  deleteShortConfirmBtn?.addEventListener('click', async () => {
+    if (!pendingDeleteShortId) return;
+    try {
+      await dataService.deleteShortLink(adminPin, pendingDeleteShortId);
+      deleteShortDialog?.close();
+      pendingDeleteShortId = null;
+      onNotify('Link broadcast berhasil dihapus.');
+      await onRefreshShortLinks?.();
+    } catch (err) {
+      onNotify(err.message, true);
+    }
+  });
 
   const deleteDialog = container.querySelector('#delete-event-dialog');
   const deleteMsg = container.querySelector('#delete-event-message');

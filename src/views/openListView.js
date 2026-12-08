@@ -2,6 +2,7 @@ import { POSITIONS, POSITION_META } from '../lib/constants.js';
 import { getPositionQuotas, splitRegistrations } from '../lib/quota.js';
 import { findPlayerMatch } from '../lib/playerAutofill.js';
 import { renderOpenListSummaryCards } from '../components/openListCard.js';
+import { bindShareOpenList } from '../components/shareOpenList.js';
 import { escapeHtml } from '../utils/dom.js';
 
 export function renderOpenListView({ state }) {
@@ -132,13 +133,14 @@ export function renderOpenListView({ state }) {
 
       <!-- Live Open List & Waiting List -->
       <div class="lg:col-span-7">
-        ${renderOpenListSummaryCards({ activeEvent, registrations, showJoinButton: false })}
+        ${renderOpenListSummaryCards({ activeEvent, registrations, showJoinButton: false, activeShortLinkCode: state.activeShortLinkCode || null })}
       </div>
     </div>
   `;
 }
 
-export function bindOpenListEvents(container, { state, onRegister, onRefresh }) {
+export function bindOpenListEvents(container, { state, onRegister, onRefresh, onNotify }) {
+  bindShareOpenList(container, { onNotify });
   const form = container.querySelector('#open-list-form');
   if (!form) return;
 

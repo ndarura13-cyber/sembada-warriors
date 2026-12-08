@@ -4,9 +4,11 @@ import {
   getPositionQuotas,
   splitRegistrations,
 } from '../lib/quota.js';
+import { buildOpenListShareUrl, buildShortLinkUrl } from '../lib/shortLinks.js';
+import { renderShareOpenList } from './shareOpenList.js';
 import { escapeHtml } from '../utils/dom.js';
 
-export function renderOpenListSummaryCards({ activeEvent, registrations, showJoinButton = true }) {
+export function renderOpenListSummaryCards({ activeEvent, registrations, showJoinButton = true, activeShortLinkCode = null }) {
   if (!activeEvent) {
     return `
       <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -18,6 +20,12 @@ export function renderOpenListSummaryCards({ activeEvent, registrations, showJoi
   const quotas = getPositionQuotas(activeEvent.team_count);
   const { active, waitingList, countsByPosition } = splitRegistrations(registrations);
   const maxTotal = activeEvent.team_count * 11;
+  const shareBaseUrl = globalThis.location
+    ? `${globalThis.location.origin}${globalThis.location.pathname}`
+    : '';
+  const shareUrl = activeShortLinkCode
+    ? buildShortLinkUrl(activeShortLinkCode, shareBaseUrl)
+    : buildOpenListShareUrl(activeEvent.id, shareBaseUrl);
 
   return `
     <div class="space-y-4">
@@ -97,6 +105,8 @@ export function renderOpenListSummaryCards({ activeEvent, registrations, showJoi
                   .join('')
           }
         </ul>
+
+        ${renderShareOpenList({ event: activeEvent, url: shareUrl })}
       </section>
 
       <section class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">

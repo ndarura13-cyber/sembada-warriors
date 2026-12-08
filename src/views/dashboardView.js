@@ -1,6 +1,7 @@
 import { renderOpenListSummaryCards } from '../components/openListCard.js';
 import { renderStartingXiCard, bindStartingXiEvents } from '../components/startingXiCard.js';
 import { renderMatchdayCard } from '../components/matchdayCard.js';
+import { bindShareOpenList } from '../components/shareOpenList.js';
 import { escapeHtml } from '../utils/dom.js';
 
 export function renderDashboardView({ state, selectedTeam }) {
@@ -18,7 +19,7 @@ export function renderDashboardView({ state, selectedTeam }) {
       <h1 class="sr-only">Dashboard Sembada Warrior</h1>
       <!-- Left Column: Open List & Waiting List -->
       <div class="order-2 lg:order-1 lg:col-span-4">
-        ${renderOpenListSummaryCards({ activeEvent, registrations, showJoinButton: true })}
+        ${renderOpenListSummaryCards({ activeEvent, registrations, showJoinButton: true, activeShortLinkCode: state.activeShortLinkCode || null })}
       </div>
 
       <!-- Center Column: Starting XI Pitch (prioritized first on mobile like Preview.jpeg) -->
@@ -78,6 +79,7 @@ export function renderDashboardView({ state, selectedTeam }) {
 }
 
 export function bindDashboardEvents(container, { state, selectedTeam, onSelectTeam, onNavigate, onNotify }) {
+  bindShareOpenList(container, { onNotify });
   bindStartingXiEvents(container, {
     activeEvent: state.activeEvent,
     selectedTeam,

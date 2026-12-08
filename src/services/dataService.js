@@ -73,6 +73,23 @@ export const dataService = {
       goals = goalRes.data || [];
     }
 
+    // Kode link pendek aktif untuk event tampil (best-effort: kegagalan apa pun
+    // cukup membuat tombol share memakai URL panjang, tidak menggagalkan load).
+    let activeShortLinkCode = null;
+    if (activeEvent) {
+      try {
+        const { data: shortLinkData, error: shortLinkError } = await client.rpc(
+          'get_active_short_link_for_event',
+          { p_event_id: activeEvent.id }
+        );
+        if (!shortLinkError && shortLinkData?.status === 'active') {
+          activeShortLinkCode = shortLinkData.code || null;
+        }
+      } catch {
+        activeShortLinkCode = null;
+      }
+    }
+
     return {
       events,
       activeEvent,
@@ -81,6 +98,7 @@ export const dataService = {
       matches,
       goals,
       topScorers: topScorersRes.data || [],
+      activeShortLinkCode,
     };
   },
 
@@ -245,6 +263,65 @@ export const dataService = {
     const { error } = await client.rpc('admin_delete_goal', {
       p_pin: pin,
       p_goal_id: goalId,
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  },
+
+  async resolveShortLink(code) {
+    const client = requireSupabase();
+    const { data, error } = await client.rpc('resolve_short_link', { p_code: code });
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async listShortLinks(pin) {
+    const client = requireSupabase();
+    const { data, error } = await client.rpc('admin_list_short_links', { p_pin: pin });
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  async createShortLink(pin, payload) {
+    const client = requireSupabase();
+    const { data, error } = await client.rpc('admin_create_short_link', {
+      p_pin: pin,
+      p_code: payload.code || '',
+      p_campaign_name: payload.campaignName || '',
+      p_event_id: payload.eventId,
+      p_expires_at: payload.expiresAt || null,
+    });
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async setShortLinkActive(pin, linkId, isActive) {
+    const client = requireSupabase();
+    const { error } = await client.rpc('admin_set_short_link_active', {
+      p_pin: pin,
+      p_link_id: linkId,
+      p_is_active: Boolean(isActive),
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  },
+
+  async updateShortLinkExpiry(pin, linkId, expiresAt) {
+    const client = requireSupabase();
+    const { error } = await client.rpc('admin_update_short_link_expiry', {
+      p_pin: pin,
+      p_link_id: linkId,
+      p_expires_at: expiresAt || null,
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  },
+
+  async deleteShortLink(pin, linkId) {
+    const client = requireSupabase();
+    const { error } = await client.rpc('admin_delete_short_link', {
+      p_pin: pin,
+      p_link_id: linkId,
     });
     if (error) throw new Error(error.message);
     return true;

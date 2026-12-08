@@ -24,6 +24,20 @@ export function formatEventDate(dateStr) {
   }
 }
 
+/**
+ * Parse location.hash menjadi route aplikasi + eventId deep-link opsional.
+ * "#open-list?event=evt-1" -> { route: 'open-list', eventId: 'evt-1' }
+ * "#open-list"             -> { route: 'open-list', eventId: null }
+ * Route tak dikenal jatuh ke dashboard.
+ */
+export function parseHashRoute(hash, validRoutes = []) {
+  const raw = String(hash ?? '').replace(/^#/, '').trim();
+  const [path, query = ''] = raw.split('?');
+  const route = validRoutes.includes(path) ? path : 'dashboard';
+  const eventId = new URLSearchParams(query).get('event')?.trim() || null;
+  return { route, eventId: route === 'dashboard' && !validRoutes.includes(path) ? null : eventId };
+}
+
 export function getStatusBadgeMeta(status) {
   switch (status) {
     case 'open':

@@ -60,6 +60,7 @@ export function renderStartingXiView({ state, selectedTeam }) {
                             ${escapeHtml(reg.pitch_slot || reg.registered_position)}
                           </span>
                           <span class="font-bold text-slate-800">${escapeHtml(reg.player?.name || 'Pemain')}</span>
+                          ${reg.is_captain ? `<span class="inline-flex shrink-0 items-center gap-1 rounded border border-[#EAD5A8] bg-[#F9F3E6] px-1.5 py-0.5 text-[10px] font-extrabold text-[#78350F]"><i class="fa-solid fa-crown text-[9px]" aria-hidden="true"></i>Kapten</span>` : ''}
                         </div>
                         <span class="text-xs font-semibold text-slate-500">${escapeHtml(reg.registered_position)}</span>
                       </li>

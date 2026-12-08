@@ -196,7 +196,7 @@ export const dataService = {
     return true;
   },
 
-  async assignTeams(pin, eventId, assignments) {
+  async assignTeams(pin, eventId, assignments, resetCaptains = false) {
     const client = requireSupabase();
     const { error } = await client.rpc('admin_assign_teams', {
       p_pin: pin,
@@ -206,6 +206,29 @@ export const dataService = {
         assigned_team: a.assigned_team,
         pitch_slot: a.pitch_slot,
       })),
+      p_reset_captains: Boolean(resetCaptains),
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  },
+
+  async assignTeamCaptain(pin, eventId, registrationId) {
+    const client = requireSupabase();
+    const { data, error } = await client.rpc('admin_assign_team_captain', {
+      p_pin: pin,
+      p_event_id: eventId,
+      p_registration_id: registrationId,
+    });
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async clearTeamCaptain(pin, eventId, team) {
+    const client = requireSupabase();
+    const { error } = await client.rpc('admin_clear_team_captain', {
+      p_pin: pin,
+      p_event_id: eventId,
+      p_team: team,
     });
     if (error) throw new Error(error.message);
     return true;

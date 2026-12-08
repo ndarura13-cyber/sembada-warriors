@@ -131,6 +131,11 @@ export function renderStartingXiCard({ activeEvent, registrations, selectedTeam 
                     >
                       ${coord.pos}
                     </span>
+                    ${
+                      reg?.is_captain
+                        ? `<span class="absolute -top-1.5 -right-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full border border-white bg-[#CFA259] text-[9px] font-black text-[#14331C] shadow" title="Kapten" aria-label="Kapten">C</span>`
+                        : ''
+                    }
                   </div>
 
                   <!-- Player Name Below -->
@@ -140,9 +145,9 @@ export function renderStartingXiCard({ activeEvent, registrations, selectedTeam 
                         ? 'bg-white text-[#14331C]'
                         : 'bg-white/75 text-slate-600 italic'
                     }"
-                    title="${escapeHtml(playerName)}"
+                    title="${escapeHtml(playerName)}${reg?.is_captain ? ' (Kapten)' : ''}"
                   >
-                    ${escapeHtml(playerName)}
+                    ${escapeHtml(playerName)}${reg?.is_captain ? ' (C)' : ''}
                   </span>
                 </div>
               `;

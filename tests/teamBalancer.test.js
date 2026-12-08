@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { assignBalancedTeams, swapPlayerSlots } from '../src/lib/teamBalancer.js';
-import { PITCH_SLOTS } from '../src/lib/constants.js';
+import { assignBalancedTeams, swapPlayerSlots, wouldCreateCaptainConflict } from '../src/lib/teamBalancer.js';
+import { PITCH_SLOTS, POSITION_TO_SLOTS } from '../src/lib/constants.js';
 
 function buildFullRegistrations(teamCount) {
   const counts = { GK: 1, CB: 2, WB: 2, CM: 3, WF: 2, CF: 1 };
@@ -35,6 +35,9 @@ describe('teamBalancer', () => {
       for (const slot of PITCH_SLOTS) {
         expect(slots.has(slot)).toBe(true);
       }
+      for (const reg of teamPlayers) {
+        expect(POSITION_TO_SLOTS[reg.registered_position]).toContain(reg.pitch_slot);
+      }
     }
   });
 
@@ -50,11 +53,32 @@ describe('teamBalancer', () => {
 
   it('swaps two players assigned_team and pitch_slot cleanly', () => {
     const regs = [
-      { id: 'a', assigned_team: 'Merah', pitch_slot: 'CM_L' },
-      { id: 'b', assigned_team: 'Biru', pitch_slot: 'CM_R' },
+      { id: 'a', registered_position: 'CM', assigned_team: 'Merah', pitch_slot: 'CM_L' },
+      { id: 'b', registered_position: 'CM', assigned_team: 'Biru', pitch_slot: 'CM_R' },
     ];
     const swapped = swapPlayerSlots(regs, 'a', 'b');
     expect(swapped.find((r) => r.id === 'a')).toMatchObject({ assigned_team: 'Biru', pitch_slot: 'CM_R' });
     expect(swapped.find((r) => r.id === 'b')).toMatchObject({ assigned_team: 'Merah', pitch_slot: 'CM_L' });
+  });
+
+  it('locks position to registration: refuses swaps between different registered positions', () => {
+    const regs = [
+      { id: 'gk', registered_position: 'GK', assigned_team: 'Merah', pitch_slot: 'GK' },
+      { id: 'wf', registered_position: 'WF', assigned_team: 'Biru', pitch_slot: 'WF_L' },
+    ];
+    const swapped = swapPlayerSlots(regs, 'gk', 'wf');
+    expect(swapped).toEqual(regs);
+  });
+
+  it('detects captain conflicts after a swap, but allows captains exchanging teams', () => {
+    const regs = [
+      { id: 'a', registered_position: 'CM', assigned_team: 'Merah', pitch_slot: 'CM_L', is_captain: true },
+      { id: 'b', registered_position: 'CM', assigned_team: 'Biru', pitch_slot: 'CM_R', is_captain: false },
+      { id: 'c', registered_position: 'CM', assigned_team: 'Biru', pitch_slot: 'CM_C', is_captain: true },
+    ];
+    // a (kapten Merah) bertukar dengan b (non-kapten Biru) -> Biru punya a + c.
+    expect(wouldCreateCaptainConflict(regs, 'a', 'b')).toBe(true);
+    // a bertukar dengan c (kapten Biru) -> masing-masing tetap satu-satunya kapten di tim barunya.
+    expect(wouldCreateCaptainConflict(regs, 'a', 'c')).toBe(false);
   });
 });

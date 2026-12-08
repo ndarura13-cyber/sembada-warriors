@@ -361,6 +361,31 @@ describe('UI rendering & constraints', () => {
     expect(EMOJI_REGEX.test(html)).toBe(false);
   });
 
+  it('renders captain assignment form per team and captain markers on Starting XI', () => {
+    const state = buildSampleState();
+    state.registrations = state.registrations.map((r) =>
+      r.id === 'reg-1' ? { ...r, is_captain: true } : r
+    );
+
+    const teamsHtml = renderAdminView({
+      state,
+      adminPin: '1928',
+      adminTab: 'teams',
+      swapSourceId: null,
+    });
+    expect(teamsHtml).toContain('Kapten: Dimas');
+    expect(teamsHtml).toContain('data-captain-form="Merah"');
+    expect(teamsHtml).toContain('id="captain-Merah"');
+    expect(teamsHtml).toContain('Lepas Kapten');
+    expect(teamsHtml).toContain('berposisi sama');
+    expect(EMOJI_REGEX.test(teamsHtml)).toBe(false);
+
+    const startingHtml = renderStartingXiView({ state, selectedTeam: 'Merah' });
+    expect(startingHtml).toContain('Dimas (C)');
+    const squadHtml = startingHtml.slice(startingHtml.indexOf('Skuad Merah'));
+    expect(squadHtml).toContain('Kapten');
+  });
+
   it('renders all views safely when activeEvent is null (empty database)', () => {
     const emptyState = {
       events: [],

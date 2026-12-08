@@ -62,9 +62,17 @@ CREATE TABLE IF NOT EXISTS event_registrations (
   payment_status BOOLEAN NOT NULL DEFAULT FALSE,
   payment_amount INT4 NOT NULL DEFAULT 0 CHECK (payment_amount >= 0),
   paid_at TIMESTAMPTZ,
+  is_captain BOOLEAN NOT NULL DEFAULT FALSE,
   registered_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (event_id, player_id)
 );
+
+-- Kolom kapten + jaminan maksimal satu kapten per tim dalam satu event
+-- (untuk database yang sudah terlanjur dibuat sebelum is_captain ada).
+ALTER TABLE event_registrations ADD COLUMN IF NOT EXISTS is_captain BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS one_captain_per_team_idx
+  ON event_registrations(event_id, assigned_team)
+  WHERE is_captain AND assigned_team IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS matches (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -502,10 +510,14 @@ BEGIN
 END;
 $$;
 
+-- Signature lama (3 argumen) di-drop agar tidak tertinggal sebagai overload.
+DROP FUNCTION IF EXISTS admin_assign_teams(TEXT, UUID, JSONB);
+
 CREATE OR REPLACE FUNCTION admin_assign_teams(
   p_pin TEXT,
   p_event_id UUID,
-  p_assignments JSONB
+  p_assignments JSONB,
+  p_reset_captains BOOLEAN DEFAULT FALSE
 )
 RETURNS BOOLEAN
 LANGUAGE plpgsql
@@ -514,16 +526,116 @@ SET search_path = public
 AS $$
 DECLARE
   v_item JSONB;
+  v_reg event_registrations%ROWTYPE;
+  v_slot TEXT;
+  v_allowed TEXT[];
 BEGIN
   PERFORM _assert_admin_pin(p_pin);
+
+  -- Shuffle tim penuh: kapten lama tidak relevan lagi, reset semuanya dulu
+  -- (sekalian menghindari konflik unique index satu-kapten-per-tim di tengah jalan).
+  IF coalesce(p_reset_captains, FALSE) THEN
+    UPDATE event_registrations SET is_captain = FALSE WHERE event_id = p_event_id;
+  END IF;
+
   FOR v_item IN SELECT * FROM jsonb_array_elements(p_assignments)
   LOOP
-    UPDATE event_registrations
-    SET assigned_team = v_item->>'assigned_team',
-        pitch_slot = v_item->>'pitch_slot'
+    v_slot := v_item->>'pitch_slot';
+
+    SELECT * INTO v_reg
+    FROM event_registrations
     WHERE id = (v_item->>'id')::UUID
       AND event_id = p_event_id;
+    IF NOT FOUND THEN
+      CONTINUE;
+    END IF;
+
+    -- Kunci posisi: slot lapangan harus milik kategori posisi pendaftarannya sendiri.
+    IF v_slot IS NOT NULL AND v_slot <> '' THEN
+      v_allowed := CASE v_reg.registered_position
+        WHEN 'GK' THEN ARRAY['GK']
+        WHEN 'CB' THEN ARRAY['CB_L', 'CB_R']
+        WHEN 'WB' THEN ARRAY['WB_L', 'WB_R']
+        WHEN 'CM' THEN ARRAY['CM_L', 'CM_C', 'CM_R']
+        WHEN 'WF' THEN ARRAY['WF_L', 'WF_R']
+        WHEN 'CF' THEN ARRAY['CF']
+      END;
+      IF NOT (v_slot = ANY (v_allowed)) THEN
+        RAISE EXCEPTION 'Slot % tidak sesuai posisi pendaftaran % (posisi terkunci)', v_slot, v_reg.registered_position;
+      END IF;
+    END IF;
+
+    UPDATE event_registrations
+    SET assigned_team = v_item->>'assigned_team',
+        pitch_slot = NULLIF(v_slot, '')
+    WHERE id = v_reg.id
+      AND event_id = p_event_id;
   END LOOP;
+  RETURN TRUE;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_assign_team_captain(
+  p_pin TEXT,
+  p_event_id UUID,
+  p_registration_id UUID
+)
+RETURNS event_registrations
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_reg event_registrations%ROWTYPE;
+BEGIN
+  PERFORM _assert_admin_pin(p_pin);
+
+  SELECT * INTO v_reg
+  FROM event_registrations
+  WHERE id = p_registration_id
+    AND event_id = p_event_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Pendaftar tidak ditemukan';
+  END IF;
+  IF v_reg.is_wl THEN
+    RAISE EXCEPTION 'Pemain Waiting List tidak bisa menjadi kapten';
+  END IF;
+  IF v_reg.assigned_team IS NULL THEN
+    RAISE EXCEPTION 'Pemain belum memiliki tim; bagikan tim terlebih dahulu';
+  END IF;
+
+  UPDATE event_registrations
+  SET is_captain = FALSE
+  WHERE event_id = p_event_id
+    AND assigned_team = v_reg.assigned_team
+    AND is_captain = TRUE;
+
+  UPDATE event_registrations
+  SET is_captain = TRUE
+  WHERE id = v_reg.id
+  RETURNING * INTO v_reg;
+
+  RETURN v_reg;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_clear_team_captain(
+  p_pin TEXT,
+  p_event_id UUID,
+  p_team TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM _assert_admin_pin(p_pin);
+  UPDATE event_registrations
+  SET is_captain = FALSE
+  WHERE event_id = p_event_id
+    AND assigned_team = p_team
+    AND is_captain = TRUE;
   RETURN TRUE;
 END;
 $$;
@@ -939,7 +1051,9 @@ GRANT EXECUTE ON FUNCTION admin_upsert_event(TEXT, UUID, TEXT, DATE, TEXT, INT2,
 GRANT EXECUTE ON FUNCTION admin_update_payment(TEXT, UUID, BOOLEAN, INT4) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_promote_wl(TEXT, UUID) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_remove_registration(TEXT, UUID) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION admin_assign_teams(TEXT, UUID, JSONB) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_assign_teams(TEXT, UUID, JSONB, BOOLEAN) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_assign_team_captain(TEXT, UUID, UUID) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_clear_team_captain(TEXT, UUID, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_generate_matches(TEXT, UUID, JSONB) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_update_match_status(TEXT, UUID, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_control_match_timer(TEXT, UUID, TEXT, INT2) TO anon, authenticated;

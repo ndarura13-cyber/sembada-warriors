@@ -6,7 +6,7 @@ import {
   resolveRegistrationFee,
   splitRegistrations,
 } from '../lib/quota.js';
-import { assignBalancedTeams, swapPlayerSlots } from '../lib/teamBalancer.js';
+import { assignBalancedTeams, swapPlayerSlots, wouldCreateCaptainConflict } from '../lib/teamBalancer.js';
 import { computeMatchTimer, formatClock, formatStageLabel, generateSchedule } from '../lib/matches.js';
 import { escapeHtml, formatEventDate, getStatusBadgeMeta } from '../utils/dom.js';
 import {
@@ -339,8 +339,8 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
           <p class="mt-0.5 text-xs text-slate-600">
             ${
               swapSourceId
-                ? 'Mode Tukar Aktif: Klik pemain kedua untuk menukar tim dan posisi lapangannya.'
-                : 'Acak pemain merata per posisi, atau klik dua pemain di bawah untuk menukar tim secara manual.'
+                ? 'Mode Tukar Aktif: Klik pemain kedua berposisi sama untuk menukar timnya. Posisi mengikuti data pendaftaran dan tidak bisa diubah.'
+                : 'Acak pemain merata per posisi, atau klik dua pemain berposisi sama untuk menukar tim secara manual. Posisi pemain terkunci sesuai data pendaftaran.'
             }
           </p>
         </div>
@@ -360,6 +360,7 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
           .map((jersey) => {
             const style = getJerseyStyle(jersey);
             const players = activeRegs.filter((r) => r.assigned_team === jersey);
+            const captain = players.find((r) => r.is_captain);
 
             return `
               <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -373,6 +374,11 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
                   </span>
                   <span class="text-xs font-bold">${players.length}/11</span>
                 </div>
+
+                <p class="mt-2 flex items-center gap-1.5 text-[11px] font-bold text-[#78350F]">
+                  <i class="fa-solid fa-crown text-[10px]" aria-hidden="true"></i>
+                  <span>${captain ? `Kapten: ${escapeHtml(captain.player?.name || 'Pemain')}` : 'Belum ada kapten'}</span>
+                </p>
 
                 <div class="mt-3 space-y-1.5">
                   ${
@@ -391,11 +397,12 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
                                     : 'border-slate-200 bg-white hover:bg-[#EBF3ED]'
                                 }"
                               >
-                                <span class="flex items-center gap-2">
+                                <span class="flex min-w-0 items-center gap-2">
                                   <span class="rounded bg-[#EEF1F4] px-1.5 py-0.5 font-extrabold text-[#1E4D2B]">
                                     ${escapeHtml(reg.pitch_slot || reg.registered_position)}
                                   </span>
-                                  <span class="font-bold text-slate-900">${escapeHtml(reg.player?.name || 'Pemain')}</span>
+                                  <span class="truncate font-bold text-slate-900">${escapeHtml(reg.player?.name || 'Pemain')}</span>
+                                  ${reg.is_captain ? `<span class="inline-flex shrink-0 items-center gap-1 rounded border border-[#EAD5A8] bg-[#F9F3E6] px-1.5 py-0.5 text-[10px] font-extrabold text-[#78350F]"><i class="fa-solid fa-crown text-[9px]" aria-hidden="true"></i>Kapten</span>` : ''}
                                 </span>
                                 <i class="fa-solid fa-right-left text-slate-400" aria-hidden="true"></i>
                               </button>
@@ -404,6 +411,50 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
                           .join('')
                   }
                 </div>
+
+                <form data-captain-form="${escapeHtml(jersey)}" class="mt-3 border-t border-slate-100 pt-3">
+                  <label for="captain-${escapeHtml(jersey)}" class="text-xs font-bold text-slate-700">Kapten Tim ${escapeHtml(jersey)}</label>
+                  <div class="mt-1.5 flex gap-2">
+                    <select
+                      id="captain-${escapeHtml(jersey)}"
+                      name="registration_id"
+                      required
+                      ${players.length ? '' : 'disabled'}
+                      class="min-h-10 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none disabled:opacity-60"
+                    >
+                      ${
+                        players.length
+                          ? players
+                              .map(
+                                (reg) =>
+                                  `<option value="${escapeHtml(reg.id)}" ${reg.is_captain ? 'selected' : ''}>${escapeHtml(reg.player?.name || 'Pemain')} (${escapeHtml(reg.pitch_slot || reg.registered_position)})</option>`
+                              )
+                              .join('')
+                          : '<option value="">Belum ada pemain</option>'
+                      }
+                    </select>
+                    <button
+                      type="submit"
+                      ${players.length ? '' : 'disabled'}
+                      class="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#CFA259] px-3 py-2 text-xs font-extrabold text-[#14331C] transition-colors hover:bg-[#BE9147] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <i class="fa-solid fa-crown text-xs" aria-hidden="true"></i>
+                      <span>Tetapkan</span>
+                    </button>
+                  </div>
+                  ${
+                    captain
+                      ? `<button
+                           type="button"
+                           data-clear-captain="${escapeHtml(jersey)}"
+                           class="mt-1.5 inline-flex min-h-8 items-center gap-1 text-[11px] font-bold text-[#881337] underline decoration-[#F4C7CD] underline-offset-4 hover:text-[#991B1B]"
+                         >
+                           <i class="fa-solid fa-xmark text-[10px]" aria-hidden="true"></i>
+                           <span>Lepas Kapten</span>
+                         </button>`
+                      : ''
+                  }
+                </form>
               </section>
             `;
           })
@@ -1276,9 +1327,9 @@ export function bindAdminEvents(
     if (!state.activeEvent) return;
     const assigned = assignBalancedTeams(state.registrations, state.activeEvent.active_jerseys);
     try {
-      await dataService.assignTeams(adminPin, state.activeEvent.id, assigned);
+      await dataService.assignTeams(adminPin, state.activeEvent.id, assigned, true);
       onSetSwapSource(null);
-      onNotify('Pembagian tim berimbang berhasil disimpan.');
+      onNotify('Pembagian tim berimbang berhasil disimpan. Kapten direset — tetapkan kapten tiap tim.');
       await onRefresh();
     } catch (err) {
       onNotify(err.message, true);
@@ -1297,13 +1348,66 @@ export function bindAdminEvents(
         return;
       }
 
-      const swapped = swapPlayerSlots(state.registrations, swapSourceId, clickedId).filter(
-        (r) => r.id === swapSourceId || r.id === clickedId
-      );
+      const sourceReg = state.registrations.find((r) => r.id === swapSourceId);
+      const clickedReg = state.registrations.find((r) => r.id === clickedId);
+      if (
+        sourceReg &&
+        clickedReg &&
+        sourceReg.registered_position !== clickedReg.registered_position
+      ) {
+        onNotify(
+          `Posisi terkunci sesuai pendaftaran: pemain kedua harus berposisi ${sourceReg.registered_position}.`,
+          true
+        );
+        return;
+      }
+
+      const swappedAll = swapPlayerSlots(state.registrations, swapSourceId, clickedId);
+      if (wouldCreateCaptainConflict(swappedAll)) {
+        onNotify(
+          'Penukaran ini membuat satu tim memiliki dua kapten. Tukar dengan kapten tim tujuan atau lepas kaptennya dulu.',
+          true
+        );
+        return;
+      }
+
+      const swapped = swappedAll.filter((r) => r.id === swapSourceId || r.id === clickedId);
       try {
-        await dataService.assignTeams(adminPin, state.activeEvent.id, swapped);
+        await dataService.assignTeams(adminPin, state.activeEvent.id, swapped, false);
         onSetSwapSource(null);
-        onNotify('Posisi kedua pemain berhasil ditukar.');
+        onNotify('Tim kedua pemain berhasil ditukar. Posisi tetap mengikuti data pendaftaran.');
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  // Tab: Teams — form kapten per tim
+  container.querySelectorAll('[data-captain-form]').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.activeEvent) return;
+      const team = form.getAttribute('data-captain-form');
+      const registrationId = String(new FormData(form).get('registration_id') || '');
+      if (!registrationId) return;
+      try {
+        await dataService.assignTeamCaptain(adminPin, state.activeEvent.id, registrationId);
+        onNotify(`Kapten tim ${team} ditetapkan.`);
+        await onRefresh();
+      } catch (err) {
+        onNotify(err.message, true);
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-clear-captain]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!state.activeEvent) return;
+      const team = btn.getAttribute('data-clear-captain');
+      try {
+        await dataService.clearTeamCaptain(adminPin, state.activeEvent.id, team);
+        onNotify(`Kapten tim ${team} dilepas.`);
         await onRefresh();
       } catch (err) {
         onNotify(err.message, true);

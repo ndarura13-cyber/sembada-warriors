@@ -1,16 +1,26 @@
 import { renderMatchdayCard } from '../components/matchdayCard.js';
+import { renderTopScorerCard, bindTopScorerExportEvents } from '../components/topScorerCard.js';
 import { escapeHtml } from '../utils/dom.js';
 
-export function renderTopSkorView({ state, selectedYear }) {
-  const { activeEvent, matches, topScorers } = state;
-  const years = Array.from(
+function computeYears(topScorers) {
+  return Array.from(
     new Set([
       new Date().getFullYear(),
       ...topScorers.map((s) => Number(s.season_year)),
     ])
   ).sort((a, b) => b - a);
+}
 
+/** Resolusi tahun aktif untuk view Top Skor (dipakai render dan binding di main.js). */
+export function resolveTopSkorYear(state, selectedYear) {
+  const years = computeYears(state.topScorers);
   const activeYear = years.includes(Number(selectedYear)) ? Number(selectedYear) : years[0];
+  return { years, activeYear };
+}
+
+export function renderTopSkorView({ state, selectedYear }) {
+  const { activeEvent, matches, topScorers } = state;
+  const { years, activeYear } = resolveTopSkorYear(state, selectedYear);
   const filteredScorers = topScorers.filter((s) => Number(s.season_year) === activeYear);
 
   return `
@@ -93,14 +103,22 @@ export function renderTopSkorView({ state, selectedYear }) {
 
       <div class="lg:col-span-5">
         ${renderMatchdayCard({ activeEvent, matches, showStandings: true })}
+        <div class="mt-5">
+          ${renderTopScorerCard({ activeEvent, scorers: filteredScorers, year: activeYear })}
+        </div>
       </div>
     </div>
   `;
 }
 
-export function bindTopSkorEvents(container, { onSelectYear }) {
+export function bindTopSkorEvents(
+  container,
+  { onSelectYear, activeEvent, scorers, year, onNotify }
+) {
   const select = container.querySelector('#season-year-select');
   select?.addEventListener('change', (e) => {
     onSelectYear(Number(e.target.value));
   });
+
+  bindTopScorerExportEvents(container, { activeEvent, scorers, year, onNotify });
 }

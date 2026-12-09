@@ -14,7 +14,7 @@ Fitur utamanya:
 - **Pembagian tim** — pengacakan/pembagian pemain yang berimbang per tim, dengan tim dibedakan warna jersey inventaris, lengkap dengan slot posisi di lapangan (Starting XI).
 - **Manajemen pertandingan** — jadwal per event (Trofeo round-robin untuk 2–3 tim, knockout untuk 4 tim), klasemen mini, timer pertandingan live, dan pencatatan gol.
 - **Iuran/kas** — pencatatan pembayaran per pendaftar dengan nominal fleksibel (bisa Rp 0/gratis).
-- **Top Skor** — rekap pencetak gol terbanyak per tahun (dihitung otomatis oleh view SQL `annual_top_scorers`).
+- **Top Skor** — rekap pencetak gol terbanyak per tahun (dihitung otomatis oleh view SQL `annual_top_scorers`) + kartu ekspor PNG (podium 1st–3rd + tabel sisanya).
 - **Ekspor Starting XI** — visualisasi formasi yang dapat diunduh sebagai gambar PNG.
 - **Panel Admin panitia** — dilindungi PIN 4 digit (tanpa login email/password).
 
@@ -28,7 +28,7 @@ Tidak ada framework frontend dan tidak ada router library: ini SPA Vanilla JavaS
 | Styling | Tailwind CSS 4 via `@tailwindcss/vite` (plugin di `vite.config.js`, `@import "tailwindcss"` di `src/styles/main.css`) |
 | Ikon | FontAwesome Free 6 (`@fortawesome/fontawesome-free`), class `fa-solid ...` |
 | Backend/database | Supabase (PostgreSQL + Realtime + RPC), client `@supabase/supabase-js` |
-| Ekspor gambar | `html2canvas-pro` (dipakai di `src/components/startingXiCard.js`) |
+| Ekspor gambar | `html2canvas-pro` (dipakai di `src/components/startingXiCard.js` & `src/components/topScorerCard.js`) |
 | Testing | Vitest 3 + jsdom (konfigurasi test di `vite.config.js`: `environment: 'node'`, include `tests/**/*.test.js`) |
 
 ## 3. Cara menjalankan
@@ -89,12 +89,13 @@ Environment (lihat `.env.example`):
 | `views/dashboardView.js` | Beranda event aktif: ringkasan, pertandingan, pemilihan tim/jersey |
 | `views/openListView.js` | Formulir pendaftaran (dengan verifikasi nama via datalist/autofill), daftar Open List & WL, sisa kuota posisi |
 | `views/startingXiView.js` | Halaman Starting XI untuk tim terpilih |
-| `views/topSkorView.js` | Klasemen top skor tahunan dengan pemilih tahun |
+| `views/topSkorView.js` | Klasemen top skor tahunan dengan pemilih tahun + kartu ekspor PNG `renderTopScorerCard` di samping |
 | `views/adminView.js` | Panel panitia: gate PIN, lalu 5 tab — `kas` (Open List & Kas, termasuk info iuran reguler vs kiper), `teams` (Pembagian Tim — tukar tim hanya antarposisi sama (posisi terkunci ke data pendaftaran) + form kapten per tim), `matches` (Pertandingan & Timer), `event` (Pengaturan Event: tabel CRUD berisi nama + badge status/"Aktif" + menu titik-tiga Edit/Hapus; tombol Tambah Event besar di atas, form tambah/edit — termasuk iuran — tampil di atas tabel hanya saat dibuka), `broadcast` (Link Broadcast: form buat link + tabel link dengan klik/status/kedaluwarsa, Salin terlihat, Share/Ubah Kedaluwarsa/Hapus di menu titik-tiga). File view terbesar |
 | `components/navbar.js` | Navbar, navigasi route, pemilih event aktif, drawer mobile |
 | `components/matchdayCard.js` | Kartu jadwal/pertandingan per event + klasemen mini |
 | `components/openListCard.js` | Kartu ringkasan Open List (kuota, pembayaran) |
 | `components/startingXiCard.js` | Visualisasi formasi 4-3-3 di lapangan (badge "C" emas untuk kapten) + ekspor PNG via `html2canvas-pro` |
+| `components/topScorerCard.js` | Kartu Top Skor tahunan (podium 1-3 berjajar di atas, tabel sisanya di bawah) + ekspor PNG via `html2canvas-pro` |
 | `components/shareOpenList.js` | Baris tombol share Open List rata-tengah tanpa judul (WhatsApp + native share + Salin Link) yang dipakai kartu Open List di Dashboard & halaman Open List — URL yang dibagikan adalah link pendek aktif event bila ada, selain itu URL panjang ber-`?event=`; bind helper-nya juga menangani tombol salin/share di tab Link Broadcast admin |
 | `lib/constants.js` | Konstanta domain: posisi, label & kuota per tim, slot lapangan, koordinat pitch 4-3-3 (persen), inventaris & gaya warna jersey, `getJerseyStyle()` |
 | `lib/quota.js` | Logika kuota murni: `getPositionQuotas()`, `splitRegistrations()` (aktif vs WL FIFO), `isPositionFull()`, `calculatePaymentSummary()`, helper iuran `getExpectedFee()`/`resolveRegistrationFee()` (default reguler Rp50.000, kiper Rp30.000), `formatRupiahShort/Full()` |
@@ -156,7 +157,7 @@ PIN admin yang berhasil diverifikasi disimpan di `sessionStorage` dengan key `se
 | `tests/playerAutofill.test.js` | Pencocokan nama terhadap master pemain |
 | `tests/matches.test.js` | Jadwal Trofeo & knockout, klasemen mini, perhitungan timer & format `MM:SS` |
 | `tests/shortLinks.test.js` | Validasi/normalisasi alias & reserved words, generate kode anti-tukar, status link (toggle × kedaluwarsa), pembangun URL, parser deep-link, template pesan broadcast (ada emoji WA, tanpa kuota) |
-| `tests/uiRendering.test.js` | Render semua view (termasuk saat database kosong): tab aktif kontras tinggi + `aria-current`, tanpa emoticon, Starting XI, form Open List, gate PIN admin, tabel CRUD event (menu titik-tiga, form di atas tabel) + form iuran reguler/kiper, tab Link Broadcast, tombol share publik |
+| `tests/uiRendering.test.js` | Render semua view (termasuk saat database kosong): tab aktif kontras tinggi + `aria-current`, tanpa emoticon, Starting XI, form Open List, gate PIN admin, tabel CRUD event (menu titik-tiga, form di atas tabel) + form iuran reguler/kiper, tab Link Broadcast, tombol share publik, kartu ekspor Top Skor (podium + tabel) |
 
 Setelah perubahan kode, minimal jalankan `npm test` dan `npm run build`. Untuk perubahan UI, periksa juga kelima route hash (`#dashboard`, `#open-list`, `#starting-xi`, `#top-skor`, `#admin`) secara manual via `npm run dev`.
 

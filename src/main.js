@@ -4,7 +4,7 @@ import { renderNavbar, bindNavbarEvents } from './components/navbar.js';
 import { renderDashboardView, bindDashboardEvents } from './views/dashboardView.js';
 import { renderOpenListView, bindOpenListEvents } from './views/openListView.js';
 import { renderStartingXiView, bindStartingXiViewEvents } from './views/startingXiView.js';
-import { renderTopSkorView, bindTopSkorEvents } from './views/topSkorView.js';
+import { renderTopSkorView, bindTopSkorEvents, resolveTopSkorYear } from './views/topSkorView.js';
 import { renderAdminView, bindAdminEvents } from './views/adminView.js';
 import { computeMatchTimer, formatClock } from './lib/matches.js';
 import { escapeHtml, parseHashRoute } from './utils/dom.js';
@@ -305,11 +305,16 @@ function bindEvents(root) {
       onNotify: showToast,
     });
   } else if (appState.route === 'top-skor') {
+    const { activeYear } = resolveTopSkorYear(appState.data, appState.selectedYear);
     bindTopSkorEvents(root, {
+      activeEvent: appState.data.activeEvent,
+      scorers: appState.data.topScorers.filter((s) => Number(s.season_year) === activeYear),
+      year: activeYear,
       onSelectYear: (year) => {
         appState.selectedYear = year;
         render();
       },
+      onNotify: showToast,
     });
   } else if (appState.route === 'admin') {
     bindAdminEvents(root, {

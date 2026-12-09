@@ -386,6 +386,50 @@ describe('UI rendering & constraints', () => {
     expect(squadHtml).toContain('Kapten');
   });
 
+  it('renders the Top Skor export card: 1st-3rd podium row on top, remaining scorers in a table below', () => {
+    const state = buildSampleState();
+    state.topScorers = [
+      { season_year: 2026, player_name: 'Dimas', primary_position: 'CF', total_goals: 5, events_played_with_goals: 2 },
+      { season_year: 2026, player_name: 'Adit', primary_position: 'WF', total_goals: 3, events_played_with_goals: 1 },
+      { season_year: 2026, player_name: 'Bimo', primary_position: 'CM', total_goals: 2, events_played_with_goals: 1 },
+      { season_year: 2026, player_name: 'Ciko', primary_position: 'WB', total_goals: 1, events_played_with_goals: 1 },
+      { season_year: 2025, player_name: 'Lama', primary_position: 'CB', total_goals: 9, events_played_with_goals: 3 },
+    ];
+
+    const html = renderTopSkorView({ state, selectedYear: 2026 });
+    expect(html).toContain('id="top-scorer-export-area"');
+    expect(html).toContain('Download Top Skor (PNG)');
+    expect(html).toContain('Top Skor 2026');
+    expect(html).toContain('Juara 1');
+    expect(html).toContain('Pencetak Gol Lainnya');
+    // Pemenang 2026 ada di podium, sedangkan musim 2025 tidak ikut ter-render.
+    expect(html).toContain('Dimas');
+    const podiumArea = html.slice(html.indexOf('top-scorer-export-area'));
+    expect(podiumArea).toContain('Adit');
+    expect(podiumArea).toContain('Bimo');
+    // Tabel "lainnya" dimulai dari peringkat 4.
+    expect(podiumArea).toContain('#4');
+    expect(podiumArea).toContain('Ciko');
+    expect(podiumArea).not.toContain('Lama');
+    // Urutan podium visual: 2nd - 1st - 3rd.
+    const idxAdit = podiumArea.indexOf('Adit');
+    const idxDimas = podiumArea.indexOf('Dimas');
+    const idxBimo = podiumArea.indexOf('Bimo');
+    expect(idxAdit).toBeLessThan(idxDimas);
+    expect(idxDimas).toBeLessThan(idxBimo);
+    expect(EMOJI_REGEX.test(html)).toBe(false);
+  });
+
+  it('renders the Top Skor export card empty state when a season has no goals', () => {
+    const state = buildSampleState();
+    const html = renderTopSkorView({ state, selectedYear: 2026 });
+    expect(html).toContain('id="top-scorer-export-area"');
+    expect(html).toContain('Belum ada gol tercatat untuk musim 2026.');
+    expect(html).toContain('Download Top Skor (PNG)');
+    expect(html).not.toContain('Pencetak Gol Lainnya');
+    expect(EMOJI_REGEX.test(html)).toBe(false);
+  });
+
   it('renders all views safely when activeEvent is null (empty database)', () => {
     const emptyState = {
       events: [],

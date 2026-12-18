@@ -1,5 +1,6 @@
 import { renderMatchdayCard } from '../components/matchdayCard.js';
 import { renderTopScorerCard, bindTopScorerExportEvents } from '../components/topScorerCard.js';
+import { renderFloatingDropdown, bindFloatingDropdowns } from '../components/floatingDropdown.js';
 import { escapeHtml } from '../utils/dom.js';
 
 function computeYears(topScorers) {
@@ -36,19 +37,15 @@ export function renderTopSkorView({ state, selectedYear }) {
             </p>
           </div>
 
-          <div class="flex items-center gap-2">
-            <label for="season-year-select" class="text-xs font-bold text-slate-700">Musim:</label>
-            <select
-              id="season-year-select"
-              class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-[#1E4D2B]"
-            >
-              ${years
-                .map(
-                  (y) => `<option value="${y}" ${y === activeYear ? 'selected' : ''}>${y}</option>`
-                )
-                .join('')}
-            </select>
-          </div>
+          ${renderFloatingDropdown({
+            id: 'season-year-select',
+            label: 'Musim',
+            value: activeYear,
+            options: years.map((y) => ({ value: y, label: String(y) })),
+            wrapperClass: 'w-28',
+            triggerExtraClass: 'min-h-10 px-3 pt-3.5 pb-1.5 text-xs font-bold text-[#1E4D2B]',
+            menuAlign: 'right',
+          })}
         </div>
 
         <div
@@ -115,6 +112,7 @@ export function bindTopSkorEvents(
   container,
   { onSelectYear, activeEvent, scorers, year, onNotify }
 ) {
+  bindFloatingDropdowns(container);
   const select = container.querySelector('#season-year-select');
   select?.addEventListener('change', (e) => {
     onSelectYear(Number(e.target.value));

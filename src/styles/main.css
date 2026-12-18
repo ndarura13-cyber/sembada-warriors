@@ -27,6 +27,10 @@
     outline-offset: 2px;
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-variant-numeric: tabular-nums;
   }
@@ -110,6 +114,11 @@ dialog.mobile-drawer {
 }
 
 /* Prevent horizontal overflow on small screens */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
 .scrollbar-thin::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -118,6 +127,25 @@ dialog.mobile-drawer {
 .scrollbar-thin::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 9999px;
+}
+
+@keyframes sw-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+.animate-shake {
+  animation: sw-shake 0.4s ease-in-out;
 }
 
 /* Tabel Link Broadcast: di bawah lebar desktop berubah menjadi daftar
@@ -158,5 +186,31 @@ dialog.mobile-drawer {
     text-transform: uppercase;
     color: #94a3b8;
     vertical-align: top;
+  }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  header,
+  nav,
+  #toast-container {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 }

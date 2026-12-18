@@ -3,7 +3,7 @@ import { getPositionQuotas, splitRegistrations } from '../lib/quota.js';
 import { findPlayerMatch } from '../lib/playerAutofill.js';
 import { renderOpenListSummaryCards } from '../components/openListCard.js';
 import { bindShareOpenList } from '../components/shareOpenList.js';
-import { escapeHtml } from '../utils/dom.js';
+import { escapeHtml, floatingInputClass, floatingLabelClass } from '../utils/dom.js';
 
 export function renderOpenListView({ state }) {
   const { activeEvent, registrations, players } = state;
@@ -40,26 +40,28 @@ export function renderOpenListView({ state }) {
               : `
                 <form id="open-list-form" class="mt-4 space-y-4">
                   <div>
-                    <label for="player-name-input" class="block text-sm font-bold text-slate-800">
-                      Nama Lengkap / Panggilan Lapangan <span class="text-[#B91C1C]" aria-hidden="true">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      id="player-name-input"
-                      name="player_name"
-                      list="known-players-datalist"
-                      required
-                      minlength="2"
-                      maxlength="50"
-                      autocomplete="name"
-                      autocorrect="off"
-                      spellcheck="false"
-                      enterkeyhint="next"
-                      value=""
-                      placeholder="Contoh: Adit Pratama"
-                      aria-describedby="player-verify-status"
-                      class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-xs focus:border-[#1E4D2B] focus:outline-none"
-                    />
+                    <div class="relative">
+                      <input
+                        type="text"
+                        id="player-name-input"
+                        name="player_name"
+                        list="known-players-datalist"
+                        required
+                        minlength="2"
+                        maxlength="50"
+                        autocomplete="name"
+                        autocorrect="off"
+                        spellcheck="false"
+                        enterkeyhint="next"
+                        value=""
+                        placeholder=" "
+                        aria-describedby="player-verify-status"
+                        class="${floatingInputClass('text-base font-normal shadow-xs')}"
+                      />
+                      <label for="player-name-input" class="${floatingLabelClass()}">
+                        Nama Lengkap / Panggilan Lapangan <span class="text-[#B91C1C]" aria-hidden="true">*</span>
+                      </label>
+                    </div>
                     <datalist id="known-players-datalist">
                       ${players
                         .map((p) => `<option value="${escapeHtml(p.name)}"></option>`)

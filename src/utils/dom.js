@@ -62,3 +62,22 @@ export function getStatusBadgeMeta(status) {
       };
   }
 }
+
+/**
+ * Class utility untuk input Flowbite outlined floating label.
+ */
+export function floatingInputClass(extra = '') {
+  const base =
+    'peer block w-full appearance-none rounded-xl border border-slate-300 bg-white px-3.5 pt-4 pb-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:ring-0 focus:outline-none';
+  return extra ? `${base} ${extra}` : base;
+}
+
+/**
+ * Class utility untuk label Flowbite outlined floating label.
+ */
+export function floatingLabelClass({ alwaysFloat = false, bgClass = 'bg-white' } = {}) {
+  const floatBehavior = alwaysFloat
+    ? ''
+    : ' peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:scale-100 peer-focus:top-2 peer-focus:-translate-y-4 peer-focus:scale-75';
+  return `pointer-events-none absolute start-2.5 top-2 z-10 origin-[0] -translate-y-4 scale-75 ${bgClass} px-1.5 text-xs font-bold text-slate-600 duration-200 peer-focus:text-[#1E4D2B] select-none${floatBehavior}`;
+}

@@ -239,8 +239,24 @@ describe('UI rendering & constraints', () => {
     expect(html).toContain('Berlangsung');
   });
 
-  it('shows goalkeeper fee information on the Kas tab', () => {
+  it('shows goalkeeper fee information and printable Open List & Kas report on the Kas tab', () => {
     const state = buildSampleState();
+    state.registrations = [
+      {
+        id: 'reg-biru',
+        event_id: 'evt-15',
+        player_id: 'p-3',
+        registered_position: 'CB',
+        is_wl: false,
+        assigned_team: 'Biru',
+        pitch_slot: 'CB_L',
+        payment_status: false,
+        payment_amount: 50000,
+        player: { id: 'p-3', name: 'Bima', primary_position: 'CB' },
+      },
+      ...state.registrations,
+    ];
+
     const html = renderAdminView({
       state,
       adminPin: '1928',
@@ -249,6 +265,18 @@ describe('UI rendering & constraints', () => {
     });
     expect(html).toContain('Iuran event');
     expect(html).toContain('Kiper (GK)');
+    expect(html).toContain('id="print-kas-btn"');
+    expect(html).toContain('id="kas-print-report"');
+    expect(html).toContain('LAPORAN OPEN LIST &amp; KAS');
+
+    const printStart = html.indexOf('id="kas-print-report"');
+    const printEnd = html.indexOf('</section>', printStart);
+    const printHtml = html.slice(printStart, printEnd);
+    expect(printHtml).not.toContain('Total Kas Masuk');
+    expect(printHtml).not.toContain('Status Lunas');
+    expect(printHtml).not.toContain('BELUM');
+    expect(printHtml).toContain('Lunas');
+    expect(printHtml.indexOf('Dimas')).toBeLessThan(printHtml.indexOf('Bima'));
     expect(EMOJI_REGEX.test(html)).toBe(false);
   });
 
@@ -447,5 +475,93 @@ describe('UI rendering & constraints', () => {
     expect(() =>
       renderAdminView({ state: emptyState, adminPin: '1928', adminTab: 'event', swapSourceId: null })
     ).not.toThrow();
+  });
+
+  it('uses Flowbite outlined floating labels without text placeholders on all 13 textfields', () => {
+    const state = buildSampleState();
+    const openListHtml = renderOpenListView({ state });
+    const pinHtml = renderAdminView({ state, adminPin: '', adminTab: 'kas', swapSourceId: null });
+    const kasHtml = renderAdminView({ state, adminPin: '1928', adminTab: 'kas', swapSourceId: null });
+    const matchesHtml = renderAdminView({ state, adminPin: '1928', adminTab: 'matches', swapSourceId: null });
+    const broadcastHtml = renderAdminView({ state, adminPin: '1928', adminTab: 'broadcast', swapSourceId: null });
+    const eventHtml = renderAdminView({
+      state,
+      adminPin: '1928',
+      adminTab: 'event',
+      swapSourceId: null,
+      eventFormMode: 'create',
+    });
+
+    const combined = [openListHtml, pinHtml, kasHtml, matchesHtml, broadcastHtml, eventHtml].join('\n');
+    expect(combined).not.toContain('placeholder="Contoh: Adit Pratama"');
+    expect(combined).not.toContain('placeholder="****"');
+    expect(combined).not.toContain('placeholder="Broadcast WA Maret"');
+    expect(combined).not.toContain('placeholder="Isikan dengan 3–20 karakter: huruf, angka"');
+
+    const ids = [
+      'player-name-input',
+      'pay-amt-reg-1',
+      'default-duration-input',
+      'short-link-campaign',
+      'short-link-code',
+      'short-link-expires-at',
+      'short-expiry-input',
+      'evt-title',
+      'evt-date',
+      'evt-venue',
+      'evt-fee-regular',
+      'evt-fee-goalkeeper',
+    ];
+
+    for (const id of ids) {
+      const pattern = new RegExp(`id="${id}"[^>]*placeholder=" "[^>]*class="[^"]*\\bpeer\\b`);
+      const altPattern = new RegExp(`id="${id}"[^>]*class="[^"]*\\bpeer\\b[^"]*"[^>]*placeholder=" "`);
+      const matched = pattern.test(combined) || altPattern.test(combined);
+      expect(matched, `Expected floating outlined peer + placeholder=" " for #${id}`).toBe(true);
+      expect(combined, `Expected floating label for #${id}`).toContain(`for="${id}"`);
+    }
+
+    expect(pinHtml).toContain('data-pin-boxes');
+    expect((pinHtml.match(/data-pin-box="/g) || []).length).toBe(4);
+    expect(pinHtml).toContain('w-14 h-14 sm:w-16 sm:h-16');
+  });
+
+  it('renders Flowbite custom dropdowns with floating outlined labels across admin and top-skor views', () => {
+    const state = buildSampleState();
+    const teamsHtml = renderAdminView({ state, adminPin: '1928', adminTab: 'teams', swapSourceId: null });
+    const matchesHtml = renderAdminView({ state, adminPin: '1928', adminTab: 'matches', swapSourceId: null });
+    const broadcastHtml = renderAdminView({ state, adminPin: '1928', adminTab: 'broadcast', swapSourceId: null });
+    const eventHtml = renderAdminView({
+      state,
+      adminPin: '1928',
+      adminTab: 'event',
+      swapSourceId: null,
+      eventFormMode: 'create',
+    });
+    const topSkorHtml = renderTopSkorView({ state, selectedYear: 2026 });
+
+    const combined = [teamsHtml, matchesHtml, broadcastHtml, eventHtml, topSkorHtml].join('\n');
+    const dropdownIds = [
+      'captain-Merah',
+      'match-status-m-1',
+      'goal-team-m-1',
+      'goal-player-m-1',
+      'short-link-event',
+      'evt-teams',
+      'evt-format',
+      'evt-status',
+      'season-year-select',
+    ];
+
+    for (const id of dropdownIds) {
+      expect(combined, `Expected sr-only select #${id}`).toMatch(new RegExp(`<select[^>]*id="${id}"[^>]*class="sr-only"`));
+      expect(combined, `Expected Flowbite dropdown trigger for #${id}`).toContain(`data-dropdown-trigger="${id}"`);
+      expect(combined, `Expected Flowbite dropdown menu for #${id}`).toContain(`data-dropdown-menu="${id}"`);
+    }
+    expect(combined).toContain('role="listbox"');
+    expect(combined).toContain('data-dropdown-option');
+    expect(combined).toMatch(/data-dropdown-option="[^"]+"[^>]*class="[^"]*\brounded-lg\b/);
+    expect(combined).toContain('scrollbar-thin');
+    expect(combined).toContain('aria-expanded:border-[#1E4D2B]');
   });
 });

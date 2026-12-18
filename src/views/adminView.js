@@ -8,7 +8,13 @@ import {
 } from '../lib/quota.js';
 import { assignBalancedTeams, swapPlayerSlots, wouldCreateCaptainConflict } from '../lib/teamBalancer.js';
 import { computeMatchTimer, formatClock, formatStageLabel, generateSchedule } from '../lib/matches.js';
-import { escapeHtml, formatEventDate, getStatusBadgeMeta } from '../utils/dom.js';
+import {
+  escapeHtml,
+  floatingInputClass,
+  floatingLabelClass,
+  formatEventDate,
+  getStatusBadgeMeta,
+} from '../utils/dom.js';
 import {
   buildBroadcastMessage,
   buildShortLinkUrl,
@@ -16,6 +22,7 @@ import {
   getShortLinkStatus,
 } from '../lib/shortLinks.js';
 import { bindShareOpenList } from '../components/shareOpenList.js';
+import { renderFloatingDropdown, bindFloatingDropdowns } from '../components/floatingDropdown.js';
 
 const ADMIN_TABS = [
   { id: 'kas', label: 'Open List & Kas', icon: 'fa-solid fa-wallet' },
@@ -49,56 +56,74 @@ function toDateTimeLocalValue(value) {
 export function renderAdminView({ state, adminPin, adminTab, swapSourceId, eventFormMode = 'none', editingEventId = null, shortLinks = [], shortLinksLoading = false, shortLinksError = null }) {
   if (!adminPin) {
     return `
-      <div class="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div class="flex items-center gap-3 border-b border-slate-100 pb-4">
-          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EBF3ED] text-[#1E4D2B]">
+      <div class="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div class="text-center">
+          <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#BFE0C8] bg-[#EBF3ED] text-[#1E4D2B]">
             <i class="fa-solid fa-shield-halved text-lg" aria-hidden="true"></i>
           </div>
-          <div>
-            <h1 class="text-base font-extrabold text-[#1E4D2B] uppercase">Panel Admin Panitia</h1>
-            <p class="text-xs text-slate-500">Masukkan kode PIN 4 angka untuk mengelola event.</p>
-          </div>
+          <h1 class="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Masukkan PIN</h1>
+          <p class="mt-1 text-xs text-slate-500">Ketik 4 digit PIN Panel Admin</p>
         </div>
 
-        <form id="admin-pin-form" class="mt-4 space-y-4">
-          <div>
-            <label for="admin-pin-input" class="block text-sm font-bold text-slate-800">
-              PIN Admin (4 Digit)
-            </label>
-            <div class="mt-1.5 flex items-center gap-2">
-              <input
-                type="password"
-                id="admin-pin-input"
-                name="pin"
-                required
-                inputmode="numeric"
-                pattern="\\d{4}"
-                maxlength="4"
-                autocomplete="off"
-                placeholder="****"
-                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-center font-mono text-lg font-extrabold tracking-[0.4em] text-[#1E4D2B] focus:border-[#1E4D2B] focus:outline-none"
-              />
-              <button
-                type="button"
-                id="toggle-pin-visibility"
-                aria-pressed="false"
-                aria-label="Tampilkan PIN"
-                class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-[#F4F5F3] text-slate-700 hover:bg-slate-200"
-              >
-                <i class="fa-solid fa-eye" aria-hidden="true"></i>
-              </button>
-            </div>
+        <form id="admin-pin-form" class="mt-4">
+          <div
+            data-pin-boxes
+            class="relative my-6 flex cursor-pointer items-center justify-center gap-3 py-2 sm:gap-4"
+          >
+            <input
+              type="tel"
+              id="admin-pin-input"
+              name="pin"
+              required
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="one-time-code"
+              maxlength="4"
+              aria-label="PIN Admin 4 Digit"
+              class="absolute inset-0 z-30 h-full w-full cursor-pointer opacity-0"
+            />
+            ${[0, 1, 2, 3]
+              .map(
+                (idx) => `
+                  <div
+                    data-pin-box="${idx}"
+                    class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border-2 flex items-center justify-center transition-all ${
+                      idx === 0
+                        ? 'scale-105 border-[#1E4D2B] bg-white shadow-sm ring-4 ring-[#1E4D2B]/15'
+                        : 'border-slate-200 bg-slate-50/70'
+                    }"
+                  >
+                    ${
+                      idx === 0
+                        ? '<div class="h-6 w-0.5 animate-pulse rounded-full bg-[#1E4D2B]"></div>'
+                        : ''
+                    }
+                  </div>
+                `
+              )
+              .join('')}
           </div>
 
-          <div id="admin-pin-error" role="alert" class="hidden rounded-xl border border-[#F4C7CD] bg-[#FCECEE] p-3 text-xs font-semibold text-[#881337]"></div>
+          <div id="admin-pin-error" role="alert" class="mb-4 hidden rounded-xl border border-[#F4C7CD] bg-[#FCECEE] px-3 py-2 text-center text-xs font-bold text-[#881337]"></div>
 
-          <button
-            type="submit"
-            class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1E4D2B] px-4 py-3 text-sm font-extrabold text-white hover:bg-[#14331C]"
-          >
-            <i class="fa-solid fa-unlock-keyhole" aria-hidden="true"></i>
-            <span>Masuk Panel Admin</span>
-          </button>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              id="toggle-pin-visibility"
+              aria-pressed="false"
+              aria-label="Tampilkan PIN"
+              class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-[#F4F5F3] text-slate-700 hover:bg-slate-200"
+            >
+              <i class="fa-solid fa-eye" aria-hidden="true"></i>
+            </button>
+            <button
+              type="submit"
+              class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1E4D2B] px-4 py-3 text-sm font-extrabold text-white transition-colors hover:bg-[#14331C]"
+            >
+              <i class="fa-solid fa-unlock-keyhole" aria-hidden="true"></i>
+              <span>Masuk Panel Admin</span>
+            </button>
+          </div>
         </form>
       </div>
     `;
@@ -108,7 +133,7 @@ export function renderAdminView({ state, adminPin, adminTab, swapSourceId, event
 
   return `
     <div class="space-y-5">
-      <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+      <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm print:hidden">
         <div class="flex items-center gap-2.5">
           <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#EBF3ED] text-[#1E4D2B]">
             <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
@@ -129,44 +154,166 @@ export function renderAdminView({ state, adminPin, adminTab, swapSourceId, event
         </button>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-5" role="tablist" aria-label="Menu Admin">
+      <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-5 print:hidden" role="tablist" aria-label="Menu Admin">
         ${ADMIN_TABS.map((tab) => {
-          const active = adminTab === tab.id;
-          return `
+    const active = adminTab === tab.id;
+    return `
             <button
               type="button"
               role="tab"
               data-admin-tab="${tab.id}"
               aria-selected="${active ? 'true' : 'false'}"
-              class="flex w-full flex-row items-center justify-center gap-2 rounded-2xl border p-3 text-center shadow-xs transition-colors sm:flex-col sm:p-4 ${
-                active
-                  ? 'border-[#CFA259] bg-[#1E4D2B] text-white ring-2 ring-[#CFA259]/40'
-                  : 'border-slate-200 bg-white text-slate-800 hover:border-[#1E4D2B]/40 hover:bg-[#EBF3ED]/60'
-              }"
+              class="flex w-full flex-row items-center justify-center gap-2 rounded-2xl border p-3 text-center shadow-xs transition-colors sm:flex-col sm:p-4 ${active
+        ? 'border-[#CFA259] bg-[#1E4D2B] text-white ring-2 ring-[#CFA259]/40'
+        : 'border-slate-200 bg-white text-slate-800 hover:border-[#1E4D2B]/40 hover:bg-[#EBF3ED]/60'
+      }"
             >
-              <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9 ${
-                active ? 'bg-[#CFA259] text-[#14331C]' : 'bg-[#EBF3ED] text-[#1E4D2B]'
-              }">
+              <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9 ${active ? 'bg-[#CFA259] text-[#14331C]' : 'bg-[#EBF3ED] text-[#1E4D2B]'
+      }">
                 <i class="${tab.icon} text-sm" aria-hidden="true"></i>
               </span>
               <span class="text-xs leading-tight font-extrabold uppercase tracking-wide sm:text-sm">${tab.label}</span>
             </button>
           `;
-        }).join('')}
+  }).join('')}
       </div>
 
-      ${
-        adminTab === 'kas'
-          ? renderAdminKasTab({ activeEvent, registrations })
-          : adminTab === 'teams'
-            ? renderAdminTeamsTab({ activeEvent, registrations, swapSourceId })
-            : adminTab === 'matches'
-              ? renderAdminMatchesTab({ activeEvent, registrations, matches, goals })
-              : adminTab === 'broadcast'
-                ? renderAdminBroadcastTab({ events, shortLinks, shortLinksLoading, shortLinksError })
-                : renderAdminEventTab({ activeEvent, events, eventFormMode, editingEventId })
-      }
+      ${adminTab === 'kas'
+      ? renderAdminKasTab({ activeEvent, registrations })
+      : adminTab === 'teams'
+        ? renderAdminTeamsTab({ activeEvent, registrations, swapSourceId })
+        : adminTab === 'matches'
+          ? renderAdminMatchesTab({ activeEvent, registrations, matches, goals })
+          : adminTab === 'broadcast'
+            ? renderAdminBroadcastTab({ events, shortLinks, shortLinksLoading, shortLinksError })
+            : renderAdminEventTab({ activeEvent, events, eventFormMode, editingEventId })
+    }
     </div>
+  `;
+}
+
+function renderKasPrintReport({ activeEvent, active, waitingList, feeRegular, feeGoalkeeper }) {
+  const printedAt = new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date());
+
+  const jerseyOrder = Array.isArray(activeEvent.active_jerseys) ? activeEvent.active_jerseys : [];
+  const sortedActive = [...active].sort((a, b) => {
+    const teamA = a.assigned_team || '';
+    const teamB = b.assigned_team || '';
+    if (!teamA && !teamB) return 0;
+    if (!teamA) return 1;
+    if (!teamB) return -1;
+    const idxA = jerseyOrder.indexOf(teamA);
+    const idxB = jerseyOrder.indexOf(teamB);
+    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+    if (idxA !== -1) return -1;
+    if (idxB !== -1) return 1;
+    return teamA.localeCompare(teamB, 'id');
+  });
+
+  return `
+    <section id="kas-print-report" class="hidden print:block text-slate-900">
+      <div class="border-b-2 border-[#1E4D2B] pb-3">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <p class="text-[11px] font-extrabold tracking-wider text-[#1E4D2B] uppercase">Sembada Warrior</p>
+            <h1 class="text-lg font-black text-slate-900 uppercase">LAPORAN OPEN LIST &amp; KAS</h1>
+            <p class="mt-0.5 text-sm font-bold text-slate-800">${escapeHtml(activeEvent.title)}</p>
+            <p class="text-xs text-slate-600">
+              ${escapeHtml(formatEventDate(activeEvent.event_date))}${activeEvent.kickoff_time ? ` • ${escapeHtml(activeEvent.kickoff_time)}` : ''} • ${escapeHtml(activeEvent.venue)}
+            </p>
+          </div>
+          <div class="text-right text-[11px] text-slate-500">
+            <p>Dicetak:</p>
+            <p class="font-semibold text-slate-700">${escapeHtml(printedAt)}</p>
+          </div>
+        </div>
+      </div>
+
+      <p class="mt-2.5 text-[11px] text-slate-600">
+        Iuran event: Reguler <span class="font-bold text-slate-800">${escapeHtml(formatRupiahFull(feeRegular))}</span> •
+        Kiper (GK) <span class="font-bold text-slate-800">${escapeHtml(formatRupiahFull(feeGoalkeeper))}</span>
+      </p>
+
+      <div class="mt-3">
+        <h2 class="mb-1.5 text-xs font-extrabold text-[#1E4D2B] uppercase">Daftar Pemain Aktif (${sortedActive.length})</h2>
+        <table class="w-full border-collapse text-xs">
+          <thead>
+            <tr class="border-y border-slate-400 bg-slate-100 text-left text-[10px] font-extrabold text-slate-700 uppercase">
+              <th class="px-2 py-1.5 w-8">No</th>
+              <th class="px-2 py-1.5">Nama Pemain</th>
+              <th class="px-2 py-1.5 w-16">Posisi</th>
+              <th class="px-2 py-1.5 w-24">Jersey</th>
+              <th class="px-2 py-1.5 w-28 text-right">Nominal</th>
+              <th class="px-2 py-1.5 w-24 text-center">Status</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            ${sortedActive.length === 0
+      ? `<tr><td colspan="6" class="px-2 py-3 text-center text-slate-500">Belum ada pemain di Open List.</td></tr>`
+      : sortedActive
+        .map((reg, idx) => {
+          const nominal = resolveRegistrationFee(reg, activeEvent);
+          return `
+                        <tr>
+                          <td class="px-2 py-1.5 text-slate-500">${idx + 1}</td>
+                          <td class="px-2 py-1.5 font-semibold text-slate-900">${escapeHtml(reg.player?.name || 'Pemain')}</td>
+                          <td class="px-2 py-1.5 font-bold text-slate-700">${escapeHtml(reg.registered_position)}</td>
+                          <td class="px-2 py-1.5 text-slate-700">${escapeHtml(reg.assigned_team || '-')}</td>
+                          <td class="px-2 py-1.5 text-right font-semibold text-slate-800">${escapeHtml(formatRupiahFull(nominal))}</td>
+                          <td class="px-2 py-1.5 text-center text-slate-900">
+                            <span class="inline-flex items-center gap-1.5 font-semibold">
+                              <span class="inline-block h-3.5 w-3.5 border border-slate-800"></span>
+                              <span>Lunas</span>
+                            </span>
+                          </td>
+                        </tr>
+                      `;
+        })
+        .join('')
+    }
+          </tbody>
+        </table>
+      </div>
+
+      ${waitingList.length > 0
+      ? `
+            <div class="mt-4">
+              <h2 class="mb-1.5 text-xs font-extrabold text-[#78350F] uppercase">Antrean Waiting List (${waitingList.length})</h2>
+              <table class="w-full border-collapse text-xs">
+                <thead>
+                  <tr class="border-y border-slate-400 bg-slate-100 text-left text-[10px] font-extrabold text-slate-700 uppercase">
+                    <th class="px-2 py-1.5 w-8">No</th>
+                    <th class="px-2 py-1.5">Nama Pemain</th>
+                    <th class="px-2 py-1.5 w-16">Posisi</th>
+                    <th class="px-2 py-1.5 w-28">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                  ${waitingList
+        .map(
+          (reg, idx) => `
+                        <tr>
+                          <td class="px-2 py-1.5 text-slate-500">${idx + 1}</td>
+                          <td class="px-2 py-1.5 font-semibold text-slate-900">${escapeHtml(reg.player?.name || 'Pemain')}</td>
+                          <td class="px-2 py-1.5 font-bold text-slate-700">${escapeHtml(reg.registered_position)}</td>
+                          <td class="px-2 py-1.5 text-slate-600">Waiting List</td>
+                        </tr>
+                      `
+        )
+        .join('')}
+                </tbody>
+              </table>
+            </div>
+          `
+      : ''
+    }
+    </section>
   `;
 }
 
@@ -181,7 +328,9 @@ function renderAdminKasTab({ activeEvent, registrations }) {
   const feeGoalkeeper = getExpectedFee('GK', activeEvent);
 
   return `
-    <div class="space-y-4">
+    ${renderKasPrintReport({ activeEvent, active, waitingList, feeRegular, feeGoalkeeper })}
+
+    <div class="space-y-4 print:hidden">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div class="rounded-2xl border border-[#BFE0C8] bg-[#EBF3ED] p-4">
           <p class="text-xs font-bold text-[#1E4D2B] uppercase">Total Kas Masuk</p>
@@ -198,9 +347,19 @@ function renderAdminKasTab({ activeEvent, registrations }) {
       </div>
 
       <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <h2 class="border-b border-slate-100 pb-3 text-sm font-extrabold text-[#1E4D2B] uppercase">
-          Daftar Pemain Aktif & Pencatatan Iuran (${active.length})
-        </h2>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">
+            Daftar Pemain Aktif &amp; Pencatatan Iuran (${active.length})
+          </h2>
+          <button
+            type="button"
+            id="print-kas-btn"
+            class="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#CFA259] px-3.5 py-2 text-xs font-extrabold text-[#14331C] shadow-xs transition-colors hover:bg-[#BE9147]"
+          >
+            <i class="fa-solid fa-print" aria-hidden="true"></i>
+            <span>Cetak Open List &amp; Kas</span>
+          </button>
+        </div>
         <p class="mt-2.5 text-xs font-semibold text-slate-500">
           Iuran event: Pemain reguler <span class="font-extrabold text-slate-700">${escapeHtml(formatRupiahFull(feeRegular))}</span>
           • Kiper (GK) <span class="font-extrabold text-slate-700">${escapeHtml(formatRupiahFull(feeGoalkeeper))}</span>
@@ -208,14 +367,13 @@ function renderAdminKasTab({ activeEvent, registrations }) {
         </p>
 
         <div class="mt-3 divide-y divide-slate-100">
-          ${
-            active.length === 0
-              ? `<p class="py-6 text-center text-xs text-slate-500">Belum ada pemain di Open List.</p>`
-              : active
-                  .map((reg, idx) => {
-                    const name = reg.player?.name || 'Pemain';
-                    const defaultNominal = resolveRegistrationFee(reg, activeEvent);
-                    return `
+          ${active.length === 0
+      ? `<p class="py-6 text-center text-xs text-slate-500">Belum ada pemain di Open List.</p>`
+      : active
+        .map((reg, idx) => {
+          const name = reg.player?.name || 'Pemain';
+          const defaultNominal = resolveRegistrationFee(reg, activeEvent);
+          return `
                       <div class="flex flex-wrap items-center justify-between gap-3 py-3" data-reg-row="${escapeHtml(reg.id)}">
                         <div class="flex min-w-[180px] items-center gap-2.5">
                           <span class="w-5 text-xs font-bold text-slate-400">${idx + 1}.</span>
@@ -229,24 +387,26 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2">
-                          <label class="sr-only" for="pay-amt-${escapeHtml(reg.id)}">Nominal Iuran</label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="5000"
-                            id="pay-amt-${escapeHtml(reg.id)}"
-                            value="${defaultNominal}"
-                            class="min-h-10 w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-base font-bold text-slate-800 sm:text-sm"
-                          />
+                          <div class="relative w-32">
+                            <input
+                              type="number"
+                              min="0"
+                              step="5000"
+                              id="pay-amt-${escapeHtml(reg.id)}"
+                              value="${defaultNominal}"
+                              placeholder=" "
+                              class="${floatingInputClass('min-h-10 px-2.5 pt-3.5 pb-1.5 text-base font-bold text-slate-800 sm:text-sm')}"
+                            />
+                            <label for="pay-amt-${escapeHtml(reg.id)}" class="${floatingLabelClass()}">Nominal Iuran</label>
+                          </div>
                           <button
                             type="button"
                             data-toggle-pay="${escapeHtml(reg.id)}"
                             data-current-paid="${reg.payment_status ? 'true' : 'false'}"
-                            class="inline-flex min-h-10 items-center rounded-lg px-3 py-2 text-xs font-extrabold text-white transition-colors ${
-                              reg.payment_status
-                                ? 'bg-[#1E4D2B] hover:bg-[#14331C]'
-                                : 'bg-[#B91C1C] hover:bg-[#991B1B]'
-                            }"
+                            class="inline-flex min-h-10 items-center rounded-lg px-3 py-2 text-xs font-extrabold text-white transition-colors ${reg.payment_status
+              ? 'bg-[#1E4D2B] hover:bg-[#14331C]'
+              : 'bg-[#B91C1C] hover:bg-[#991B1B]'
+            }"
                           >
                             ${reg.payment_status ? 'LUNAS' : 'Tandai Lunas'}
                           </button>
@@ -269,9 +429,9 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                         </div>
                       </div>
                     `;
-                  })
-                  .join('')
-          }
+        })
+        .join('')
+    }
         </div>
       </section>
 
@@ -280,12 +440,11 @@ function renderAdminKasTab({ activeEvent, registrations }) {
           Antrean Waiting List (${waitingList.length})
         </h2>
         <div class="mt-3 divide-y divide-slate-100">
-          ${
-            waitingList.length === 0
-              ? `<p class="py-4 text-center text-xs text-slate-500">Tidak ada pemain di Waiting List.</p>`
-              : waitingList
-                  .map(
-                    (reg, idx) => `
+          ${waitingList.length === 0
+      ? `<p class="py-4 text-center text-xs text-slate-500">Tidak ada pemain di Waiting List.</p>`
+      : waitingList
+        .map(
+          (reg, idx) => `
                       <div class="flex flex-wrap items-center justify-between gap-2 py-2.5">
                         <div class="flex items-center gap-2.5">
                           <span class="text-xs font-bold text-slate-500">${idx + 1}.</span>
@@ -314,9 +473,9 @@ function renderAdminKasTab({ activeEvent, registrations }) {
                         </div>
                       </div>
                     `
-                  )
-                  .join('')
-          }
+        )
+        .join('')
+    }
         </div>
       </section>
     </div>
@@ -337,11 +496,10 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
         <div>
           <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">Generator & Penukaran Tim</h2>
           <p class="mt-0.5 text-xs text-slate-600">
-            ${
-              swapSourceId
-                ? 'Mode Tukar Aktif: Klik pemain kedua berposisi sama untuk menukar timnya. Posisi mengikuti data pendaftaran dan tidak bisa diubah.'
-                : 'Acak pemain merata per posisi, atau klik dua pemain berposisi sama untuk menukar tim secara manual. Posisi pemain terkunci sesuai data pendaftaran.'
-            }
+            ${swapSourceId
+      ? 'Mode Tukar Aktif: Klik pemain kedua berposisi sama untuk menukar timnya. Posisi mengikuti data pendaftaran dan tidak bisa diubah.'
+      : 'Acak pemain merata per posisi, atau klik dua pemain berposisi sama untuk menukar tim secara manual. Posisi pemain terkunci sesuai data pendaftaran.'
+    }
           </p>
         </div>
 
@@ -357,12 +515,12 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
 
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         ${jerseys
-          .map((jersey) => {
-            const style = getJerseyStyle(jersey);
-            const players = activeRegs.filter((r) => r.assigned_team === jersey);
-            const captain = players.find((r) => r.is_captain);
+      .map((jersey) => {
+        const style = getJerseyStyle(jersey);
+        const players = activeRegs.filter((r) => r.assigned_team === jersey);
+        const captain = players.find((r) => r.is_captain);
 
-            return `
+        return `
               <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div
                   class="flex items-center justify-between rounded-xl border px-3 py-2"
@@ -381,21 +539,19 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
                 </p>
 
                 <div class="mt-3 space-y-1.5">
-                  ${
-                    players.length === 0
-                      ? `<p class="py-4 text-center text-xs text-slate-500">Belum ada pemain.</p>`
-                      : players
-                          .map((reg) => {
-                            const isSource = reg.id === swapSourceId;
-                            return `
+                  ${players.length === 0
+            ? `<p class="py-4 text-center text-xs text-slate-500">Belum ada pemain.</p>`
+            : players
+              .map((reg) => {
+                const isSource = reg.id === swapSourceId;
+                return `
                               <button
                                 type="button"
                                 data-swap-player="${escapeHtml(reg.id)}"
-                                class="flex min-h-10 w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition-colors ${
-                                  isSource
-                                    ? 'border-[#CFA259] bg-[#F9F3E6] ring-2 ring-[#CFA259]'
-                                    : 'border-slate-200 bg-white hover:bg-[#EBF3ED]'
-                                }"
+                                class="flex min-h-10 w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition-colors ${isSource
+                    ? 'border-[#CFA259] bg-[#F9F3E6] ring-2 ring-[#CFA259]'
+                    : 'border-slate-200 bg-white hover:bg-[#EBF3ED]'
+                  }"
                               >
                                 <span class="flex min-w-0 items-center gap-2">
                                   <span class="rounded bg-[#EEF1F4] px-1.5 py-0.5 font-extrabold text-[#1E4D2B]">
@@ -407,32 +563,29 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
                                 <i class="fa-solid fa-right-left text-slate-400" aria-hidden="true"></i>
                               </button>
                             `;
-                          })
-                          .join('')
-                  }
+              })
+              .join('')
+          }
                 </div>
 
                 <form data-captain-form="${escapeHtml(jersey)}" class="mt-3 border-t border-slate-100 pt-3">
-                  <label for="captain-${escapeHtml(jersey)}" class="text-xs font-bold text-slate-700">Kapten Tim ${escapeHtml(jersey)}</label>
-                  <div class="mt-1.5 flex gap-2">
-                    <select
-                      id="captain-${escapeHtml(jersey)}"
-                      name="registration_id"
-                      required
-                      ${players.length ? '' : 'disabled'}
-                      class="min-h-10 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none disabled:opacity-60"
-                    >
-                      ${
-                        players.length
-                          ? players
-                              .map(
-                                (reg) =>
-                                  `<option value="${escapeHtml(reg.id)}" ${reg.is_captain ? 'selected' : ''}>${escapeHtml(reg.player?.name || 'Pemain')} (${escapeHtml(reg.pitch_slot || reg.registered_position)})</option>`
-                              )
-                              .join('')
-                          : '<option value="">Belum ada pemain</option>'
-                      }
-                    </select>
+                  <div class="flex items-stretch gap-2">
+                    ${renderFloatingDropdown({
+                      id: `captain-${jersey}`,
+                      name: 'registration_id',
+                      label: `Kapten Tim ${jersey}`,
+                      required: true,
+                      disabled: players.length === 0,
+                      value: players.find((reg) => reg.is_captain)?.id || players[0]?.id || '',
+                      options: players.length
+                        ? players.map((reg) => ({
+                            value: reg.id,
+                            label: `${reg.player?.name || 'Pemain'} (${reg.pitch_slot || reg.registered_position})`,
+                          }))
+                        : [{ value: '', label: 'Belum ada pemain' }],
+                      wrapperClass: 'min-w-0 flex-1',
+                      triggerExtraClass: 'min-h-10',
+                    })}
                     <button
                       type="submit"
                       ${players.length ? '' : 'disabled'}
@@ -442,9 +595,8 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
                       <span>Tetapkan</span>
                     </button>
                   </div>
-                  ${
-                    captain
-                      ? `<button
+                  ${captain
+            ? `<button
                            type="button"
                            data-clear-captain="${escapeHtml(jersey)}"
                            class="mt-1.5 inline-flex min-h-8 items-center gap-1 text-[11px] font-bold text-[#881337] underline decoration-[#F4C7CD] underline-offset-4 hover:text-[#991B1B]"
@@ -452,13 +604,13 @@ function renderAdminTeamsTab({ activeEvent, registrations, swapSourceId }) {
                            <i class="fa-solid fa-xmark text-[10px]" aria-hidden="true"></i>
                            <span>Lepas Kapten</span>
                          </button>`
-                      : ''
-                  }
+            : ''
+          }
                 </form>
               </section>
             `;
-          })
-          .join('')}
+      })
+      .join('')}
       </div>
     </div>
   `;
@@ -482,16 +634,19 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
         </div>
 
         <form id="generate-schedule-form" class="flex items-center gap-2">
-          <label for="default-duration-input" class="text-xs font-bold text-slate-700">Durasi (menit):</label>
-          <input
-            type="number"
-            id="default-duration-input"
-            name="duration_minutes"
-            min="1"
-            max="120"
-            value="15"
-            class="min-h-10 w-16 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-base font-bold sm:text-sm"
-          />
+          <div class="relative w-28">
+            <input
+              type="number"
+              id="default-duration-input"
+              name="duration_minutes"
+              min="1"
+              max="120"
+              value="15"
+              placeholder=" "
+              class="${floatingInputClass('min-h-10 px-2.5 pt-3.5 pb-1.5 text-center text-base font-bold sm:text-sm')}"
+            />
+            <label for="default-duration-input" class="${floatingLabelClass()}">Durasi (menit)</label>
+          </div>
           <button
             type="submit"
             class="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#1E4D2B] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-[#14331C]"
@@ -502,15 +657,14 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
         </form>
       </div>
 
-      ${
-        matches.length === 0
-          ? `<div class="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 shadow-sm">Belum ada jadwal pertandingan. Klik "Buat Jadwal Otomatis".</div>`
-          : matches
-              .map((m) => {
-                const timer = computeMatchTimer(m);
-                const matchGoals = goals.filter((g) => g.match_id === m.id);
+      ${matches.length === 0
+      ? `<div class="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 shadow-sm">Belum ada jadwal pertandingan. Klik "Buat Jadwal Otomatis".</div>`
+      : matches
+        .map((m) => {
+          const timer = computeMatchTimer(m);
+          const matchGoals = goals.filter((g) => g.match_id === m.id);
 
-                return `
+          return `
                   <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                       <div class="flex items-center gap-2">
@@ -523,16 +677,20 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                       </div>
 
                       <div class="flex items-center gap-2">
-                        <label class="sr-only" for="match-status-${escapeHtml(m.id)}">Status pertandingan</label>
-                        <select
-                          id="match-status-${escapeHtml(m.id)}"
-                          data-match-status="${escapeHtml(m.id)}"
-                          class="min-h-10 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-base font-bold text-slate-800 sm:text-sm"
-                        >
-                          <option value="scheduled" ${m.status === 'scheduled' ? 'selected' : ''}>Terjadwal</option>
-                          <option value="live" ${m.status === 'live' ? 'selected' : ''}>Berlangsung (Live)</option>
-                          <option value="finished" ${m.status === 'finished' ? 'selected' : ''}>Selesai</option>
-                        </select>
+                        ${renderFloatingDropdown({
+                          id: `match-status-${m.id}`,
+                          label: 'Status',
+                          value: m.status || 'scheduled',
+                          selectAttrs: `data-match-status="${escapeHtml(m.id)}"`,
+                          options: [
+                            { value: 'scheduled', label: 'Terjadwal' },
+                            { value: 'live', label: 'Berlangsung (Live)' },
+                            { value: 'finished', label: 'Selesai' },
+                          ],
+                          wrapperClass: 'w-44',
+                          triggerExtraClass: 'min-h-10 px-3 pt-3.5 pb-1.5 text-xs font-bold text-slate-800',
+                          menuAlign: 'right',
+                        })}
                       </div>
                     </div>
 
@@ -561,9 +719,8 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                       </div>
 
                       <div class="flex flex-wrap items-center gap-1.5">
-                        ${
-                          m.timer_running
-                            ? `<button
+                        ${m.timer_running
+              ? `<button
                                  type="button"
                                  data-timer-action="pause"
                                  data-match-id="${escapeHtml(m.id)}"
@@ -572,7 +729,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                                  <i class="fa-solid fa-pause" aria-hidden="true"></i>
                                  <span>Jeda</span>
                                </button>`
-                            : `<button
+              : `<button
                                  type="button"
                                  data-timer-action="start"
                                  data-match-id="${escapeHtml(m.id)}"
@@ -581,7 +738,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                                  <i class="fa-solid fa-play" aria-hidden="true"></i>
                                  <span>Mulai</span>
                                </button>`
-                        }
+            }
                         <button
                           type="button"
                           data-timer-action="reset"
@@ -595,28 +752,34 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                     </div>
 
                     <!-- Record Goal Form -->
-                    <form data-goal-form="${escapeHtml(m.id)}" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end">
+                    <form data-goal-form="${escapeHtml(m.id)}" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
                       <div class="sm:col-span-3">
-                        <label for="goal-team-${escapeHtml(m.id)}" class="block text-[11px] font-bold text-slate-600">Tim Pencetak</label>
-                        <select id="goal-team-${escapeHtml(m.id)}" name="team_name" class="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-base font-bold sm:text-sm">
-                          <option value="${escapeHtml(m.home_team)}">${escapeHtml(m.home_team)}</option>
-                          <option value="${escapeHtml(m.away_team)}">${escapeHtml(m.away_team)}</option>
-                        </select>
+                        ${renderFloatingDropdown({
+                          id: `goal-team-${m.id}`,
+                          name: 'team_name',
+                          label: 'Tim Pencetak',
+                          value: m.home_team,
+                          options: [
+                            { value: m.home_team, label: m.home_team },
+                            { value: m.away_team, label: m.away_team },
+                          ],
+                          triggerExtraClass: 'min-h-10 px-2.5 pt-3.5 pb-1.5 text-xs font-bold',
+                        })}
                       </div>
 
                       <div class="sm:col-span-5">
-                        <label for="goal-player-${escapeHtml(m.id)}" class="block text-[11px] font-bold text-slate-600">Nama Pemain</label>
-                        <select id="goal-player-${escapeHtml(m.id)}" name="player_id" required class="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-base font-bold sm:text-sm">
-                          ${activeRegs
-                            .map(
-                              (r) => `
-                                <option value="${escapeHtml(r.player_id)}">
-                                  ${escapeHtml(r.player?.name || 'Pemain')} (${escapeHtml(r.assigned_team || r.registered_position)})
-                                </option>
-                              `
-                            )
-                            .join('')}
-                        </select>
+                        ${renderFloatingDropdown({
+                          id: `goal-player-${m.id}`,
+                          name: 'player_id',
+                          label: 'Nama Pemain',
+                          required: true,
+                          value: activeRegs[0]?.player_id || '',
+                          options: activeRegs.map((r) => ({
+                            value: r.player_id,
+                            label: `${r.player?.name || 'Pemain'} (${r.assigned_team || r.registered_position})`,
+                          })),
+                          triggerExtraClass: 'min-h-10 px-2.5 pt-3.5 pb-1.5 text-xs font-bold',
+                        })}
                       </div>
 
                       <div class="flex items-center gap-1.5 py-2 sm:col-span-2">
@@ -635,12 +798,11 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                       </div>
                     </form>
 
-                    ${
-                      matchGoals.length > 0
-                        ? `<div class="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5">
+                    ${matchGoals.length > 0
+              ? `<div class="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5">
                              ${matchGoals
-                               .map(
-                                 (g) => `
+                .map(
+                  (g) => `
                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F4F5F3] px-2.5 py-1 text-xs font-semibold text-slate-800">
                                      <i class="fa-solid fa-futbol text-[10px] text-[#1E4D2B]" aria-hidden="true"></i>
                                      <span>${escapeHtml(g.player?.name || 'Pemain')} (${escapeHtml(g.team_name)})${g.is_own_goal ? ' [OG]' : ''}</span>
@@ -654,16 +816,16 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                                      </button>
                                    </span>
                                  `
-                               )
-                               .join('')}
+                )
+                .join('')}
                            </div>`
-                        : ''
-                    }
+              : ''
+            }
                   </section>
                 `;
-              })
-              .join('')
-      }
+        })
+        .join('')
+    }
     </div>
   `;
 }
@@ -681,20 +843,19 @@ function renderAdminBroadcastTab({ events = [], shortLinks = [], shortLinksLoadi
         <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">Buat Link Broadcast</h2>
 
         <form id="short-link-form" class="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <div>
-            <label for="short-link-campaign" class="block text-xs font-bold text-slate-700">Nama Kampanye (opsional)</label>
+          <div class="relative">
             <input
               type="text"
               id="short-link-campaign"
               name="campaign_name"
               maxlength="80"
-              placeholder="Broadcast WA Maret"
-              class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+              placeholder=" "
+              class="${floatingInputClass('min-h-10')}"
             />
+            <label for="short-link-campaign" class="${floatingLabelClass()}">Nama Kampanye (opsional)</label>
           </div>
 
-          <div>
-            <label for="short-link-code" class="block text-xs font-bold text-slate-700">Alias Link (opsional)</label>
+          <div class="relative">
             <input
               type="text"
               id="short-link-code"
@@ -702,37 +863,37 @@ function renderAdminBroadcastTab({ events = [], shortLinks = [], shortLinksLoadi
               maxlength="20"
               autocomplete="off"
               spellcheck="false"
-              placeholder="Isikan dengan 3–20 karakter: huruf, angka"
+              placeholder=" "
               aria-describedby="short-link-code-help"
-              class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+              class="${floatingInputClass('min-h-10')}"
             />
+            <label for="short-link-code" class="${floatingLabelClass()}">Alias Link (opsional)</label>
           </div>
 
-          <div>
-            <label for="short-link-event" class="block text-xs font-bold text-slate-700">Event Tujuan</label>
-            <select
-              id="short-link-event"
-              name="event_id"
-              required
-              class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
-            >
-              ${eligibleEvents
-                .map(
-                  (evt) => `<option value="${escapeHtml(evt.id)}" data-event-date="${escapeHtml(evt.event_date || '')}">${escapeHtml(evt.title)} (${escapeHtml(formatEventDate(evt.event_date))})</option>`
-                )
-                .join('')}
-            </select>
-          </div>
+          ${renderFloatingDropdown({
+            id: 'short-link-event',
+            name: 'event_id',
+            label: 'Event Tujuan',
+            required: true,
+            value: eligibleEvents[0]?.id || '',
+            options: eligibleEvents.map((evt) => ({
+              value: evt.id,
+              label: `${evt.title} (${formatEventDate(evt.event_date)})`,
+              attrs: `data-event-date="${escapeHtml(evt.event_date || '')}"`,
+            })),
+            triggerExtraClass: 'min-h-10',
+          })}
 
-          <div>
-            <label for="short-link-expires-at" class="block text-xs font-bold text-slate-700">Kedaluwarsa (opsional)</label>
+          <div class="relative">
             <input
               type="datetime-local"
               id="short-link-expires-at"
               name="expires_at"
               value="${escapeHtml(defaultExpiry)}"
-              class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+              placeholder=" "
+              class="${floatingInputClass('min-h-10')}"
             />
+            <label for="short-link-expires-at" class="${floatingLabelClass({ alwaysFloat: true })}">Kedaluwarsa (opsional)</label>
           </div>
 
           <div id="short-link-form-error" role="alert" class="hidden rounded-xl border border-[#F4C7CD] bg-[#FCECEE] p-3 text-xs font-semibold text-[#881337] sm:col-span-2"></div>
@@ -750,14 +911,13 @@ function renderAdminBroadcastTab({ events = [], shortLinks = [], shortLinksLoadi
       <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <h2 class="border-b border-slate-100 pb-3 text-sm font-extrabold text-[#1E4D2B] uppercase">Daftar Link Broadcast</h2>
 
-        ${
-          shortLinksLoading
-            ? `<p class="flex items-center justify-center gap-2 py-8 text-xs font-semibold text-slate-500"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Memuat link broadcast...</span></p>`
-            : shortLinksError
-              ? `<div role="alert" class="mt-3 rounded-xl border border-[#F4C7CD] bg-[#FCECEE] p-4 text-xs font-semibold text-[#881337]">${escapeHtml(shortLinksError)}</div>`
-              : shortLinks.length === 0
-                ? `<p class="py-6 text-center text-xs text-slate-500">Belum ada link broadcast. Buat link pertamamu lewat form di atas.</p>`
-                : `<div class="mt-3">
+        ${shortLinksLoading
+      ? `<p class="flex items-center justify-center gap-2 py-8 text-xs font-semibold text-slate-500"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Memuat link broadcast...</span></p>`
+      : shortLinksError
+        ? `<div role="alert" class="mt-3 rounded-xl border border-[#F4C7CD] bg-[#FCECEE] p-4 text-xs font-semibold text-[#881337]">${escapeHtml(shortLinksError)}</div>`
+        : shortLinks.length === 0
+          ? `<p class="py-6 text-center text-xs text-slate-500">Belum ada link broadcast. Buat link pertamamu lewat form di atas.</p>`
+          : `<div class="mt-3">
                     <table class="broadcast-table w-full border-collapse text-left">
                       <thead>
                         <tr class="border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
@@ -771,14 +931,14 @@ function renderAdminBroadcastTab({ events = [], shortLinks = [], shortLinksLoadi
                       </thead>
                       <tbody class="divide-y divide-slate-100">
                         ${shortLinks
-                          .map((link, idx) => {
-                            const event = events.find((evt) => evt.id === link.event_id) || null;
-                            const status = getShortLinkStatus(link);
-                            const shortUrl = buildShortLinkUrl(link.code, baseUrl);
-                            const message = event ? buildBroadcastMessage(event, shortUrl) : '';
-                            const menuPosition =
-                              idx >= shortLinks.length - 2 ? 'bottom-full mb-1' : 'top-full mt-1';
-                            return `
+            .map((link, idx) => {
+              const event = events.find((evt) => evt.id === link.event_id) || null;
+              const status = getShortLinkStatus(link);
+              const shortUrl = buildShortLinkUrl(link.code, baseUrl);
+              const message = event ? buildBroadcastMessage(event, shortUrl) : '';
+              const menuPosition =
+                idx >= shortLinks.length - 2 ? 'bottom-full mb-1' : 'top-full mt-1';
+              return `
                               <tr data-short-link-row="${escapeHtml(link.id)}">
                                 <td class="py-3 pr-3 align-top">
                                   <p class="text-sm font-extrabold break-all text-slate-900">/s/${escapeHtml(link.code)}</p>
@@ -884,24 +1044,27 @@ function renderAdminBroadcastTab({ events = [], shortLinks = [], shortLinksLoadi
                                 </td>
                               </tr>
                             `;
-                          })
-                          .join('')}
+            })
+            .join('')}
                       </tbody>
                     </table>
                   </div>`
-        }
+    }
       </section>
 
       <dialog id="short-expiry-dialog" aria-labelledby="short-expiry-title" class="m-auto w-[min(92dvw,26rem)] rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
         <h3 id="short-expiry-title" class="text-base font-extrabold text-[#14331C]">Ubah Kedaluwarsa</h3>
         <form id="short-expiry-form" class="mt-3">
           <input type="hidden" id="short-expiry-link-id" value="" />
-          <label for="short-expiry-input" class="block text-xs font-bold text-slate-700">Berlaku sampai</label>
-          <input
-            type="datetime-local"
-            id="short-expiry-input"
-            class="mt-1.5 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
-          />
+          <div class="relative">
+            <input
+              type="datetime-local"
+              id="short-expiry-input"
+              placeholder=" "
+              class="${floatingInputClass('min-h-10')}"
+            />
+            <label for="short-expiry-input" class="${floatingLabelClass({ alwaysFloat: true })}">Berlaku sampai</label>
+          </div>
           <p class="mt-1.5 text-[11px] text-slate-500">Kosongkan untuk tanpa kedaluwarsa.</p>
           <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button type="button" id="short-expiry-clear" class="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">Hapus Kedaluwarsa</button>
@@ -964,77 +1127,88 @@ function renderAdminEventTab({ activeEvent, events = [], eventFormMode = 'none',
         <form id="admin-event-form" class="mt-4 space-y-4" data-mode="${isEdit ? 'edit' : 'create'}">
           <input type="hidden" name="event_id" value="${escapeHtml(activeEvent?.id || '')}" />
 
-          <div>
-            <label for="evt-title" class="block text-xs font-bold text-slate-700">Judul Event</label>
+          <div class="relative">
             <input
               type="text"
               id="evt-title"
               name="title"
               required
-              value="${escapeHtml(activeEvent?.title || 'Sembada Warrior #16')}"
-              class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+              value="${escapeHtml(activeEvent?.title)}"
+              placeholder=" "
+              class="${floatingInputClass()}"
             />
+            <label for="evt-title" class="${floatingLabelClass()}">Judul Event</label>
           </div>
 
           <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <div>
-              <label for="evt-date" class="block text-xs font-bold text-slate-700">Tanggal</label>
+            <div class="relative">
               <input
                 type="date"
                 id="evt-date"
                 name="event_date"
                 required
                 value="${escapeHtml(activeEvent?.event_date || new Date().toISOString().slice(0, 10))}"
-                class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+                placeholder=" "
+                class="${floatingInputClass()}"
               />
+              <label for="evt-date" class="${floatingLabelClass({ alwaysFloat: true })}">Tanggal</label>
             </div>
 
-            <div>
-              <label for="evt-venue" class="block text-xs font-bold text-slate-700">Lapangan / Venue</label>
+            <div class="relative">
               <input
                 type="text"
                 id="evt-venue"
                 name="venue"
                 required
-                value="${escapeHtml(activeEvent?.venue || 'Stadion Mini Maguwoharjo')}"
-                class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+                value="${escapeHtml(activeEvent?.venue)}"
+                placeholder=" "
+                class="${floatingInputClass()}"
               />
+              <label for="evt-venue" class="${floatingLabelClass()}">Lapangan / Venue</label>
             </div>
           </div>
 
           <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-            <div>
-              <label for="evt-teams" class="block text-xs font-bold text-slate-700">Jumlah Tim</label>
-              <select id="evt-teams" name="team_count" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900">
-                <option value="2" ${activeEvent?.team_count === 2 ? 'selected' : ''}>2 Tim (22)</option>
-                <option value="3" ${!activeEvent || activeEvent?.team_count === 3 ? 'selected' : ''}>3 Tim (33)</option>
-                <option value="4" ${activeEvent?.team_count === 4 ? 'selected' : ''}>4 Tim (44)</option>
-              </select>
-            </div>
+            ${renderFloatingDropdown({
+              id: 'evt-teams',
+              name: 'team_count',
+              label: 'Jumlah Tim',
+              value: String(activeEvent?.team_count || 3),
+              options: [
+                { value: '2', label: '2 Tim (22)' },
+                { value: '3', label: '3 Tim (33)' },
+                { value: '4', label: '4 Tim (44)' },
+              ],
+            })}
 
-            <div>
-              <label for="evt-format" class="block text-xs font-bold text-slate-700">Format Laga</label>
-              <select id="evt-format" name="match_format" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900">
-                <option value="round_robin" ${activeEvent?.match_format !== 'knockout' ? 'selected' : ''}>Round Robin</option>
-                <option value="knockout" ${activeEvent?.match_format === 'knockout' ? 'selected' : ''}>Knockout (4 Tim)</option>
-              </select>
-            </div>
+            ${renderFloatingDropdown({
+              id: 'evt-format',
+              name: 'match_format',
+              label: 'Format Laga',
+              value: activeEvent?.match_format === 'knockout' ? 'knockout' : 'round_robin',
+              options: [
+                { value: 'round_robin', label: 'Round Robin' },
+                { value: 'knockout', label: 'Knockout (4 Tim)' },
+              ],
+            })}
 
-            <div>
-              <label for="evt-status" class="block text-xs font-bold text-slate-700">Status</label>
-              <select id="evt-status" name="status" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900">
-                <option value="open" ${activeEvent?.status === 'open' ? 'selected' : ''}>Open List</option>
-                <option value="ongoing" ${activeEvent?.status === 'ongoing' ? 'selected' : ''}>Berlangsung</option>
-                <option value="finished" ${activeEvent?.status === 'finished' ? 'selected' : ''}>Selesai</option>
-              </select>
-            </div>
+            ${renderFloatingDropdown({
+              id: 'evt-status',
+              name: 'status',
+              label: 'Status',
+              value: activeEvent?.status || 'open',
+              options: [
+                { value: 'open', label: 'Open List' },
+                { value: 'ongoing', label: 'Berlangsung' },
+                { value: 'finished', label: 'Selesai' },
+              ],
+            })}
           </div>
 
           <fieldset>
             <legend class="text-xs font-bold text-slate-700">Iuran per Pemain</legend>
-            <div class="mt-2 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div>
-                <label for="evt-fee-regular" class="block text-xs font-bold text-slate-700">Pemain Reguler (Rp)</label>
+            <div class="mt-2.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div class="relative">
                 <input
                   type="number"
                   id="evt-fee-regular"
@@ -1044,23 +1218,28 @@ function renderAdminEventTab({ activeEvent, events = [], eventFormMode = 'none',
                   inputmode="numeric"
                   required
                   value="${escapeHtml(String(feeRegularValue))}"
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
+                  placeholder=" "
+                  class="${floatingInputClass()}"
                 />
+                <label for="evt-fee-regular" class="${floatingLabelClass()}">Pemain Reguler (Rp)</label>
               </div>
               <div>
-                <label for="evt-fee-goalkeeper" class="block text-xs font-bold text-slate-700">Kiper (GK) (Rp)</label>
-                <input
-                  type="number"
-                  id="evt-fee-goalkeeper"
-                  name="fee_goalkeeper"
-                  min="0"
-                  step="5000"
-                  inputmode="numeric"
-                  required
-                  value="${escapeHtml(String(feeGoalkeeperValue))}"
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E4D2B] focus:outline-none"
-                />
-                <p class="mt-1 text-[11px] text-slate-500">Khusus pemain berposisi kiper (GK); biasanya di bawah iuran reguler.</p>
+                <div class="relative">
+                  <input
+                    type="number"
+                    id="evt-fee-goalkeeper"
+                    name="fee_goalkeeper"
+                    min="0"
+                    step="5000"
+                    inputmode="numeric"
+                    required
+                    value="${escapeHtml(String(feeGoalkeeperValue))}"
+                    placeholder=" "
+                    class="${floatingInputClass()}"
+                  />
+                  <label for="evt-fee-goalkeeper" class="${floatingLabelClass()}">Kiper (GK) (Rp)</label>
+                </div>
+
               </div>
             </div>
             <p class="mt-2 text-[11px] text-slate-500">
@@ -1072,16 +1251,16 @@ function renderAdminEventTab({ activeEvent, events = [], eventFormMode = 'none',
             <legend class="text-xs font-bold text-slate-700">Warna Jersey Aktif (pilih sesuai jumlah tim)</legend>
             <div class="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               ${JERSEY_INVENTORY.map((jersey) => {
-                const checked = selectedJerseys.includes(jersey);
-                const style = getJerseyStyle(jersey);
-                return `
+    const checked = selectedJerseys.includes(jersey);
+    const style = getJerseyStyle(jersey);
+    return `
                   <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-bold has-[:checked]:border-[#1E4D2B] has-[:checked]:bg-[#EBF3ED]">
                     <input type="checkbox" name="active_jerseys" value="${jersey}" ${checked ? 'checked' : ''} class="h-4 w-4 accent-[#1E4D2B]" />
                     <span class="h-3 w-3 shrink-0 rounded-full border border-black/20" style="background-color: ${style.jerseyHex};"></span>
                     <span>${jersey}</span>
                   </label>
                 `;
-              }).join('')}
+  }).join('')}
             </div>
           </fieldset>
 
@@ -1120,23 +1299,21 @@ function renderAdminEventTab({ activeEvent, events = [], eventFormMode = 'none',
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-          ${
-            events.length === 0
-              ? `<tr><td colspan="2" class="py-6 text-center text-xs text-slate-500">Belum ada event tersimpan.</td></tr>`
-              : events
-                  .map((evt) => {
-                    const isCurrent = currentEventId === evt.id;
-                    const statusMeta = getStatusBadgeMeta(evt.status);
-                    return `
+          ${events.length === 0
+      ? `<tr><td colspan="2" class="py-6 text-center text-xs text-slate-500">Belum ada event tersimpan.</td></tr>`
+      : events
+        .map((evt) => {
+          const isCurrent = currentEventId === evt.id;
+          const statusMeta = getStatusBadgeMeta(evt.status);
+          return `
                       <tr data-event-row="${escapeHtml(evt.id)}">
                         <td class="max-w-0 py-3 pr-3">
                           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                             <span class="truncate text-sm font-bold text-slate-900">${escapeHtml(evt.title)}</span>
-                            ${
-                              isCurrent
-                                ? `<span class="rounded bg-[#EBF3ED] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1E4D2B]">Aktif</span>`
-                                : ''
-                            }
+                            ${isCurrent
+              ? `<span class="rounded bg-[#EBF3ED] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1E4D2B]">Aktif</span>`
+              : ''
+            }
                             <span class="rounded border px-1.5 py-0.5 text-[10px] font-extrabold ${escapeHtml(statusMeta.classes)}">${escapeHtml(statusMeta.label)}</span>
                           </div>
                         </td>
@@ -1182,9 +1359,9 @@ function renderAdminEventTab({ activeEvent, events = [], eventFormMode = 'none',
                         </td>
                       </tr>
                     `;
-                  })
-                  .join('')
-          }
+        })
+        .join('')
+    }
             </tbody>
           </table>
         </div>
@@ -1222,28 +1399,51 @@ export function bindAdminEvents(
   const pinForm = container.querySelector('#admin-pin-form');
   if (pinForm) {
     const pinInput = pinForm.querySelector('#admin-pin-input');
+    const pinBoxesWrap = pinForm.querySelector('[data-pin-boxes]');
+    const pinBoxes = Array.from(pinForm.querySelectorAll('[data-pin-box]'));
     const toggleBtn = pinForm.querySelector('#toggle-pin-visibility');
     const errorBox = pinForm.querySelector('#admin-pin-error');
+    let showPin = false;
+    let submitting = false;
 
-    toggleBtn?.addEventListener('click', () => {
-      const showing = pinInput.type === 'text';
-      pinInput.type = showing ? 'password' : 'text';
-      toggleBtn.setAttribute('aria-pressed', showing ? 'false' : 'true');
-      toggleBtn.innerHTML = showing
-        ? `<i class="fa-solid fa-eye" aria-hidden="true"></i>`
-        : `<i class="fa-solid fa-eye-slash" aria-hidden="true"></i>`;
-    });
+    const renderPinBoxes = () => {
+      const val = String(pinInput.value || '').replace(/[^0-9]/g, '').slice(0, 4);
+      if (pinInput.value !== val) pinInput.value = val;
+      pinBoxes.forEach((box, idx) => {
+        const filled = idx < val.length;
+        const active = idx === val.length;
+        box.className = `w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border-2 flex items-center justify-center transition-all ${
+          active
+            ? 'scale-105 border-[#1E4D2B] bg-white shadow-sm ring-4 ring-[#1E4D2B]/15'
+            : filled
+              ? 'border-[#14331C] bg-[#EBF3ED]/55 shadow-xs'
+              : 'border-slate-200 bg-slate-50/70'
+        }`;
+        if (filled) {
+          box.innerHTML = showPin
+            ? `<span class="font-mono text-xl font-black text-[#14331C]">${escapeHtml(val[idx])}</span>`
+            : `<div class="h-3.5 w-3.5 rounded-full bg-[#14331C]"></div>`;
+        } else if (active) {
+          box.innerHTML = `<div class="h-6 w-0.5 animate-pulse rounded-full bg-[#1E4D2B]"></div>`;
+        } else {
+          box.innerHTML = '';
+        }
+      });
+    };
 
-    pinForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const entered = String(pinInput.value || '').trim();
+    const verifyPin = async (entered) => {
+      if (submitting) return;
+      submitting = true;
       errorBox.classList.add('hidden');
-
       try {
         const ok = await dataService.verifyAdminPin(entered);
         if (!ok) {
           errorBox.textContent = 'PIN salah. Periksa kembali kode 4 digit Anda.';
           errorBox.classList.remove('hidden');
+          pinInput.value = '';
+          renderPinBoxes();
+          pinBoxesWrap?.classList.add('animate-shake');
+          setTimeout(() => pinBoxesWrap?.classList.remove('animate-shake'), 500);
           pinInput.focus();
           return;
         }
@@ -1251,8 +1451,39 @@ export function bindAdminEvents(
       } catch (err) {
         errorBox.textContent = err.message;
         errorBox.classList.remove('hidden');
+      } finally {
+        submitting = false;
+      }
+    };
+
+    pinBoxesWrap?.addEventListener('click', () => {
+      pinInput.focus();
+    });
+
+    pinInput?.addEventListener('input', () => {
+      errorBox.classList.add('hidden');
+      renderPinBoxes();
+      if (pinInput.value.length === 4) {
+        setTimeout(() => verifyPin(pinInput.value), 150);
       }
     });
+
+    toggleBtn?.addEventListener('click', () => {
+      showPin = !showPin;
+      toggleBtn.setAttribute('aria-pressed', showPin ? 'true' : 'false');
+      toggleBtn.innerHTML = showPin
+        ? `<i class="fa-solid fa-eye-slash" aria-hidden="true"></i>`
+        : `<i class="fa-solid fa-eye" aria-hidden="true"></i>`;
+      renderPinBoxes();
+    });
+
+    pinForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const entered = String(pinInput.value || '').trim();
+      await verifyPin(entered);
+    });
+
+    pinInput?.focus();
     return;
   }
 
@@ -1263,8 +1494,13 @@ export function bindAdminEvents(
   });
 
   bindShareOpenList(container, { onNotify });
+  bindFloatingDropdowns(container);
 
   // Tab: Kas & WL
+  container.querySelector('#print-kas-btn')?.addEventListener('click', () => {
+    window.print();
+  });
+
   container.querySelectorAll('[data-toggle-pay]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const regId = btn.getAttribute('data-toggle-pay');

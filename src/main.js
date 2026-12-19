@@ -6,11 +6,13 @@ import { renderOpenListView, bindOpenListEvents } from './views/openListView.js'
 import { renderStartingXiView, bindStartingXiViewEvents } from './views/startingXiView.js';
 import { renderTopSkorView, bindTopSkorEvents, resolveTopSkorYear } from './views/topSkorView.js';
 import { renderAdminView, bindAdminEvents } from './views/adminView.js';
+import { renderRandomPickerView, bindRandomPickerEvents } from './views/randomPickerView.js';
+import { loadDraft, createDraftState } from './lib/randomPicker.js';
 import { computeMatchTimer, formatClock } from './lib/matches.js';
 import { escapeHtml, parseHashRoute } from './utils/dom.js';
 
 const ADMIN_PIN_SESSION_KEY = 'sembada_admin_pin';
-const VALID_ROUTES = ['dashboard', 'open-list', 'starting-xi', 'top-skor', 'admin'];
+const VALID_ROUTES = ['dashboard', 'open-list', 'starting-xi', 'top-skor', 'random-picker', 'admin'];
 
 const appState = {
   route: parseRouteFromHash(),
@@ -25,6 +27,7 @@ const appState = {
   shortLinks: [],
   shortLinksLoading: false,
   shortLinksError: null,
+  picker: null,
   data: {
     events: [],
     activeEvent: null,
@@ -184,6 +187,12 @@ function render() {
       state: appState.data,
       selectedYear: appState.selectedYear,
     });
+  } else if (appState.route === 'random-picker') {
+    pageHtml = renderRandomPickerView({
+      registrations: appState.data.registrations,
+      activeEvent: appState.data.activeEvent,
+      picker: appState.picker,
+    });
   } else if (appState.route === 'admin') {
     pageHtml = renderAdminView({
       state: appState.data,
@@ -315,6 +324,52 @@ function bindEvents(root) {
         render();
       },
       onNotify: showToast,
+    });
+  } else if (appState.route === 'random-picker') {
+    const pickerTeams = appState.data.activeEvent?.active_jerseys || null;
+    const pickerTeamMatch = (draft) =>
+      !pickerTeams || draft.teams?.join('|') === pickerTeams.join('|');
+    if (!appState.picker || appState.picker.eventId !== appState.data.activeEvent?.id || !pickerTeamMatch(appState.picker)) {
+      const loaded = appState.data.activeEvent?.id ? loadDraft(appState.data.activeEvent.id) : null;
+      appState.picker = (loaded && pickerTeamMatch(loaded) ? loaded : null)
+        || createDraftState(appState.data.activeEvent?.id, appState.data.registrations, pickerTeams);
+    }
+    bindRandomPickerEvents(root, {
+      activeEvent: appState.data.activeEvent,
+      registrations: appState.data.registrations,
+      picker: appState.picker,
+      adminPin: appState.adminPin,
+      dataService,
+      onSave: async (eventId, picks, pin) => {
+        const effectivePin = pin || appState.adminPin;
+        if (pin && pin !== appState.adminPin) {
+          appState.adminPin = pin;
+          sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, pin);
+        }
+        const assignments = picks.map((p) => ({
+          id: p.id,
+          assigned_team: p.team,
+          pitch_slot: p.slot,
+        }));
+        await dataService.assignTeams(effectivePin, eventId, assignments, true);
+        await loadState(true);
+        appState.route = 'starting-xi';
+        window.location.hash = '#starting-xi';
+        render();
+      },
+      onNotify: showToast,
+      onRefresh: () => render(),
+      onReload: () => loadState(),
+      onPinSuccess: (pin) => {
+        appState.adminPin = pin;
+        sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, pin);
+        render();
+      },
+      onNavigate: (target) => {
+        appState.route = target;
+        window.location.hash = `#${target}`;
+        render();
+      },
     });
   } else if (appState.route === 'admin') {
     bindAdminEvents(root, {

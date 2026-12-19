@@ -4,6 +4,16 @@
 
 export const POSITIONS = ['GK', 'CB', 'WB', 'CM', 'WF', 'CF'];
 
+export const DRAFT_ORDER = ['CF', 'WF', 'CM', 'WB', 'CB', 'GK'];
+
+export const TEAMS = ['Biru', 'Kuning', 'Hijau'];
+
+export const TEAM_COLORS = {
+  Biru: '#1D4ED8',
+  Kuning: '#D97706',
+  Hijau: '#1E4D2B',
+};
+
 export const POSITION_META = {
   GK: { code: 'GK', label: 'Penjaga Gawang', perTeam: 1 },
   CB: { code: 'CB', label: 'Bek Tengah', perTeam: 2 },

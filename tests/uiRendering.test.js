@@ -7,6 +7,8 @@ import { renderOpenListView } from '../src/views/openListView.js';
 import { renderStartingXiView } from '../src/views/startingXiView.js';
 import { renderTopSkorView } from '../src/views/topSkorView.js';
 import { renderAdminView } from '../src/views/adminView.js';
+import { renderRandomPickerView, GIF_DURATION_MS } from '../src/views/randomPickerView.js';
+import { createDraftState, nextPick } from '../src/lib/randomPicker.js';
 
 function buildSampleState() {
   const activeEvent = {
@@ -563,5 +565,83 @@ describe('UI rendering & constraints', () => {
     expect(combined).toMatch(/data-dropdown-option="[^"]+"[^>]*class="[^"]*\brounded-lg\b/);
     expect(combined).toContain('scrollbar-thin');
     expect(combined).toContain('aria-expanded:border-[#1E4D2B]');
+  });
+
+  it('renders random picker idle phase with ACAK button, GIF overlay, 3 team panels, zero emoticons', () => {
+    const state = buildSampleState();
+    const registrations = state.registrations.map((r) => ({ ...r, assigned_team: null, pitch_slot: null }));
+    const html = renderRandomPickerView({
+      registrations,
+      activeEvent: state.activeEvent,
+      picker: null,
+    });
+
+    expect(EMOJI_REGEX.test(html)).toBe(false);
+    expect(html).toContain('id="picker-phase-idle"');
+    expect(html).toContain('id="picker-btn-acak"');
+    expect(html).toContain('ACAK!');
+    expect(html).toContain('id="picker-phase-gif"');
+    expect(html).toContain('bicycle-kicks.gif?t=');
+    expect(html).toContain('id="picker-btn-simpan"');
+    expect(html).toContain('id="picker-btn-shuffle"');
+    expect(html).toContain('Acak Tim Berimbang');
+    expect(html).toContain('id="picker-confirm-modal"');
+    expect(html).toContain('id="picker-pin-modal"');
+    expect(html).toContain('id="picker-simpan-hint"');
+    expect(html).toContain('id="picker-pos-CF"');
+    expect(html).toContain('data-picker-pos="GK"');
+    for (const team of ['Merah', 'Biru', 'Hitam']) {
+      expect(html).toContain(team);
+    }
+    expect(GIF_DURATION_MS).toBe(2400);
+  });
+
+  it('renders picker reveal card vertically: jersey icon, team, position, divider, player name', () => {
+    const registrations = [
+      { id: 'r-1', registered_position: 'CF', is_wl: false, assigned_team: null, player: { name: 'Budi Santoso' } },
+    ];
+    const picker = createDraftState('evt-15', registrations);
+    nextPick(picker);
+    const html = renderRandomPickerView({
+      registrations,
+      activeEvent: buildSampleState().activeEvent,
+      picker,
+    });
+
+    expect(EMOJI_REGEX.test(html)).toBe(false);
+    expect(html).toContain('id="picker-card"');
+    expect(html).toContain('id="picker-btn-masukkan"');
+    expect(html).toContain('Budi Santoso');
+    expect(html).toContain('bg-[#CFA259]');
+  });
+
+  it('renders Putih team card with dark text on light jersey color', () => {
+    const registrations = [
+      { id: 'r-1', registered_position: 'CF', is_wl: false, assigned_team: null, player: { name: 'Budi Santoso' } },
+    ];
+    const picker = createDraftState('evt-15', registrations, ['Putih']);
+    nextPick(picker);
+    const html = renderRandomPickerView({
+      registrations,
+      activeEvent: { ...buildSampleState().activeEvent, active_jerseys: ['Putih'], team_count: 1 },
+      picker,
+    });
+
+    expect(html).toContain('background-color: #F8FAFC; color: #1E4D2B');
+  });
+
+  it('hides ACAK button when all players already assigned (balanced shuffle in DB)', () => {
+    const registrations = [
+      { id: 'r-1', registered_position: 'CF', is_wl: false, assigned_team: 'Merah', player: { name: 'Budi' } },
+      { id: 'r-2', registered_position: 'GK', is_wl: false, assigned_team: 'Biru', player: { name: 'Andi' } },
+    ];
+    const html = renderRandomPickerView({
+      registrations,
+      activeEvent: buildSampleState().activeEvent,
+      picker: null,
+    });
+
+    expect(html).not.toContain('id="picker-btn-acak"');
+    expect(html).toContain('Semua Pemain Sudah Terpasang');
   });
 });

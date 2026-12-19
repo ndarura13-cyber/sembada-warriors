@@ -5,6 +5,7 @@ const NAV_ITEMS = [
   { id: 'open-list', label: 'Open List', icon: 'fa-solid fa-clipboard-list' },
   { id: 'starting-xi', label: 'Starting XI', icon: 'fa-solid fa-shirt' },
   { id: 'top-skor', label: 'Top Skor', icon: 'fa-solid fa-trophy' },
+  { id: 'random-picker', label: 'Undian Pemain', icon: 'fa-solid fa-shuffle' },
   { id: 'admin', label: 'Admin Panel', icon: 'fa-solid fa-shield-halved' },
 ];
 

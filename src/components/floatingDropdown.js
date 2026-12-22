@@ -66,10 +66,18 @@ export function renderFloatingDropdown({
         class="hidden absolute top-full ${menuAlign === 'right' ? 'right-0' : 'left-0'} z-30 mt-1.5 w-full min-w-[11rem] divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-lg"
       >
         <ul class="scrollbar-thin max-h-60 space-y-0.5 overflow-y-auto p-1.5 text-sm text-slate-700">
-          ${normalizedOptions
-            .map((opt) => {
-              const isSelected = String(opt.value) === String(selectedVal);
-              return `
+          ${(() => {
+            let lastGroup = null;
+            return normalizedOptions
+              .map((opt) => {
+                const isSelected = String(opt.value) === String(selectedVal);
+                const groupHeader =
+                  opt.group && opt.group !== lastGroup
+                    ? `<li class="border-t border-slate-200 px-3 pt-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 first:border-t-0 first:pt-1">${escapeHtml(opt.group)}</li>`
+                    : '';
+                if (opt.group) lastGroup = opt.group;
+                return `
+                ${groupHeader}
                 <li>
                   <button
                     type="button"
@@ -88,8 +96,9 @@ export function renderFloatingDropdown({
                   </button>
                 </li>
               `;
-            })
-            .join('')}
+              })
+              .join('');
+          })()}
         </ul>
       </div>
     </div>
@@ -118,6 +127,11 @@ export function bindFloatingDropdowns(container) {
   };
 
   container.querySelectorAll('[data-dropdown-trigger]').forEach((trigger) => {
+    // Guard per elemen: bind dipanggil navbar + view dalam satu render
+    // dengan container sama — tanpa guard, satu klik toggles dua kali
+    // (buka lalu tutup) dan dropdown tampak stuck.
+    if (trigger.dataset.floatingDropdownBound) return;
+    trigger.dataset.floatingDropdownBound = 'true';
     trigger.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = trigger.getAttribute('data-dropdown-trigger');
@@ -134,6 +148,8 @@ export function bindFloatingDropdowns(container) {
   });
 
   container.querySelectorAll('[data-dropdown-option]').forEach((optionBtn) => {
+    if (optionBtn.dataset.floatingDropdownBound) return;
+    optionBtn.dataset.floatingDropdownBound = 'true';
     optionBtn.addEventListener('click', () => {
       const id = optionBtn.getAttribute('data-dropdown-option');
       const value = optionBtn.getAttribute('data-value') ?? '';

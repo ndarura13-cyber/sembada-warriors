@@ -1,4 +1,5 @@
 import { escapeHtml, formatEventDate, getStatusBadgeMeta } from '../utils/dom.js';
+import { renderFloatingDropdown, bindFloatingDropdowns } from './floatingDropdown.js';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-table-columns' },
@@ -88,27 +89,23 @@ export function renderNavbar({ currentRoute, events, activeEvent }) {
                    </span>
                  </div>
 
-                 ${
-                   events.length > 1
-                     ? `<div class="flex shrink-0 items-center gap-1.5">
-                          <label for="global-event-select" class="hidden text-[#CFA259] font-medium sm:inline">Event:</label>
-                          <select
-                            id="global-event-select"
-                            aria-label="Pilih event"
-                            class="max-w-[140px] truncate rounded-md border border-white/25 bg-[#1E4D2B] px-2 py-1 text-xs font-semibold text-white sm:max-w-none sm:px-2.5"
-                          >
-                            ${events
-                              .map(
-                                (evt) => `
-                                <option value="${escapeHtml(evt.id)}" ${evt.id === activeEvent.id ? 'selected' : ''}>
-                                  ${escapeHtml(evt.title)} (${escapeHtml(evt.event_date)})
-                                </option>`
-                              )
-                              .join('')}
-                          </select>
-                        </div>`
-                     : ''
-                 }
+                  ${
+                    events.length > 1
+                      ? renderFloatingDropdown({
+                          id: 'global-event-select',
+                          label: 'Event',
+                          value: activeEvent.id,
+                          options: events.map((evt) => ({
+                            value: evt.id,
+                            label: `${evt.title} (${evt.event_date})`,
+                          })),
+                          wrapperClass: 'w-36 shrink-0 sm:w-48',
+                          triggerExtraClass: 'min-h-9 px-3 pt-3 pb-1.5 text-xs font-bold',
+                          menuAlign: 'right',
+                          selectAttrs: 'aria-label="Pilih event"',
+                        })
+                      : ''
+                  }
                </div>
              </div>`
           : ''
@@ -212,6 +209,8 @@ export function bindNavbarEvents(container, { onNavigate, onSelectEvent }) {
       onNavigate(target);
     });
   });
+
+  bindFloatingDropdowns(container);
 
   const eventSelect = container.querySelector('#global-event-select');
   eventSelect?.addEventListener('change', (e) => {

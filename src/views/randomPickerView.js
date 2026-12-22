@@ -1,4 +1,4 @@
-﻿import { escapeHtml } from '../utils/dom.js';
+﻿import { escapeHtml, setButtonBusy } from '../utils/dom.js';
 import { assignBalancedTeams } from '../lib/teamBalancer.js';
 import { TEAMS, TEAM_COLORS, PITCH_SLOTS, POSITION_META, DRAFT_ORDER, getJerseyStyle } from '../lib/constants.js';
 import {
@@ -432,32 +432,12 @@ export function bindRandomPickerEvents(container, { activeEvent, registrations =
     if (e.key === 'Escape') closePin(null);
   });
 
-  // Loading state tombol aksi: spinner + label berubah + semua tombol aksi disabled.
-  const btnState = new Map();
-  function setBusy(btn, busy, label = null) {
-    if (!btn) return;
-    if (busy) {
-      if (!btnState.has(btn)) btnState.set(btn, { html: btn.innerHTML, disabled: btn.disabled });
-      btn.disabled = true;
-      btn.classList.add('opacity-60', 'pointer-events-none');
-      if (label) {
-        const span = btn.querySelector('span');
-        if (span) span.textContent = label;
-        const icon = btn.querySelector('i');
-        if (icon) icon.className = 'fa-solid fa-circle-notch fa-spin';
-      }
-    } else if (btnState.has(btn)) {
-      const saved = btnState.get(btn);
-      btn.innerHTML = saved.html;
-      btn.disabled = saved.disabled;
-      btn.classList.remove('opacity-60', 'pointer-events-none');
-      btnState.delete(btn);
-    }
-  }
+  // Loading state tombol aksi (helper bersama di utils/dom.js):
+  // spinner + label berubah + semua tombol aksi disabled.
   function setAllBusy(activeBtn, busy, label) {
     ['#picker-btn-reset', '#picker-btn-simpan', '#picker-btn-shuffle'].forEach((sel) => {
       const btn = container.querySelector(sel);
-      if (btn) setBusy(btn, busy, btn === activeBtn ? label : null);
+      if (btn) setButtonBusy(btn, busy, btn === activeBtn ? label : null);
     });
   }
 

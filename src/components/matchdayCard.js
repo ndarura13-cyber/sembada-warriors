@@ -20,7 +20,7 @@ export function renderMatchdayCard({ activeEvent, matches = [], showStandings = 
       : 'JADWAL MATCHDAY';
 
   return `
-    <section class="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
+    <section class="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
       <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
         <h2 class="text-sm font-extrabold text-[#1E4D2B] uppercase">${title}</h2>
         <span class="rounded-full border border-[#BFE0C8] bg-[#EBF3ED] px-2 py-0.5 text-[11px] font-bold text-[#1E4D2B]">
@@ -32,23 +32,39 @@ export function renderMatchdayCard({ activeEvent, matches = [], showStandings = 
         liveMatch
           ? (() => {
               const t = computeMatchTimer(liveMatch);
+              const homeStyle = getJerseyStyle(liveMatch.home_team);
+              const awayStyle = getJerseyStyle(liveMatch.away_team);
+              // Timer menyala di mobile: scoreboard sticky di bawah navbar
+              // supaya skor & waktu selalu terlihat saat halaman di-scroll.
+              const stickyClass = liveMatch.timer_running ? 'sticky top-[124px] z-20 shadow-lg sm:static sm:shadow-none' : '';
               return `
-                <div
-                  class="mt-3 flex items-center justify-between rounded-xl border border-[#EAD5A8] bg-[#F9F3E6] px-3 py-2"
-                  data-live-timer-box="${escapeHtml(liveMatch.id)}"
-                >
-                  <div class="text-xs font-bold text-[#78350F]">
-                    <i class="fa-regular fa-clock mr-1" aria-hidden="true"></i>
-                    <span>${escapeHtml(liveMatch.home_team)} vs ${escapeHtml(liveMatch.away_team)}</span>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <span
-                      data-timer-clock="${escapeHtml(liveMatch.id)}"
-                      class="font-mono text-sm font-extrabold ${t.isOvertime ? 'text-[#B91C1C]' : 'text-[#1E4D2B]'}"
-                    >
-                      ${formatClock(t.elapsedSeconds)}
-                    </span>
-                    <span class="text-[11px] font-semibold text-slate-500">/ ${liveMatch.duration_minutes}:00</span>
+                <div class="mt-3 ${stickyClass} w-full min-w-0 rounded-[28px]" data-live-scoreboard="${escapeHtml(liveMatch.id)}">
+                  <div class="relative flex w-full min-w-0 select-none flex-col items-center">
+                    <div class="z-10 w-[64%] rounded-t-[20px] bg-[#1E4D2B] px-4 pt-2 pb-1.5 text-center shadow-sm sm:w-[44%] sm:px-8 sm:pt-2.5 sm:pb-2 sm:rounded-t-[28px] lg:w-[64%]">
+                      <span class="block truncate text-sm font-extrabold uppercase tracking-widest text-[#CFA259] sm:text-xl lg:text-sm">${escapeHtml(formatStageLabel(liveMatch.stage))}</span>
+                    </div>
+
+                    <div class="relative z-20 flex h-16 w-full min-w-0 items-center justify-between rounded-[24px] border border-slate-200 bg-white px-2 shadow-md sm:h-24 sm:rounded-[38px] sm:px-4 lg:h-16 lg:rounded-[24px] lg:px-2">
+                      <div class="flex min-w-0 flex-1 items-center justify-center gap-1.5 pr-1.5 sm:gap-2 sm:pr-3 lg:pr-1.5">
+                        <span class="h-3 w-3 shrink-0 rounded-full border border-black/15 sm:h-4 sm:w-4 lg:hidden" style="background-color: ${homeStyle.jerseyHex};" aria-hidden="true"></span>
+                        <span class="truncate text-center text-sm font-black uppercase leading-[1.1] tracking-tight text-slate-900 sm:text-2xl lg:text-[13px]" title="${escapeHtml(liveMatch.home_team)}">${escapeHtml(liveMatch.home_team)}</span>
+                      </div>
+                      <div class="flex h-full shrink-0 items-center justify-center rounded-[18px] bg-[#14331C] px-3 text-2xl font-black tabular-nums tracking-wider text-white shadow-inner sm:rounded-[34px] sm:px-10 sm:text-4xl lg:rounded-[18px] lg:px-2.5 lg:text-2xl">
+                        ${liveMatch.home_score} - ${liveMatch.away_score}
+                      </div>
+                      <div class="flex min-w-0 flex-1 items-center justify-center gap-1.5 pl-1.5 sm:gap-2 sm:pl-3 lg:pl-1.5">
+                        <span class="truncate text-center text-sm font-black uppercase leading-[1.1] tracking-tight text-slate-900 sm:text-2xl lg:text-[13px]" title="${escapeHtml(liveMatch.away_team)}">${escapeHtml(liveMatch.away_team)}</span>
+                        <span class="h-3 w-3 shrink-0 rounded-full border border-black/15 sm:h-4 sm:w-4 lg:hidden" style="background-color: ${awayStyle.jerseyHex};" aria-hidden="true"></span>
+                      </div>
+                    </div>
+
+                    <div class="z-10 w-[64%] rounded-b-[20px] bg-[#1E4D2B] px-4 pt-1.5 pb-2.5 text-center shadow-sm sm:w-[44%] sm:px-8 sm:pt-2 sm:pb-3 sm:rounded-b-[28px] lg:w-[64%]">
+                      <span
+                        data-timer-clock="${escapeHtml(liveMatch.id)}"
+                        class="text-sm font-extrabold tracking-widest tabular-nums sm:text-xl lg:text-sm ${t.isOvertime ? 'text-red-300' : 'text-white'}"
+                      >${formatClock(t.elapsedSeconds)}</span>
+                      <span class="text-xs font-semibold tabular-nums text-white/60 sm:text-sm">/ ${formatClock(liveMatch.duration_minutes * 60)}</span>
+                    </div>
                   </div>
                 </div>
               `;

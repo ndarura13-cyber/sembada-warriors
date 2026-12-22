@@ -38,6 +38,7 @@ const appState = {
     topScorers: [],
   },
   loading: true,
+  eventSwitching: false,
   loadError: null,
   toast: null,
 };
@@ -109,9 +110,11 @@ async function loadState(resetEventSelection = false) {
       }
     }
     appState.loading = false;
+    appState.eventSwitching = false;
     render();
   } catch (err) {
     appState.loading = false;
+    appState.eventSwitching = false;
     appState.loadError = err?.message || 'Gagal memuat data dari Supabase.';
     render();
     showToast(`Gagal memuat data: ${appState.loadError}`, true);
@@ -217,7 +220,7 @@ function render() {
 
       <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6">
         ${
-          appState.loading && !appState.data.activeEvent
+          appState.loading && (appState.eventSwitching || !appState.data.activeEvent)
             ? `<div role="status" aria-label="Memuat data dari Supabase">
                  <span class="sr-only">Memuat data dari Supabase...</span>
                  <div aria-hidden="true" class="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -276,6 +279,7 @@ function bindEvents(root) {
     },
     onSelectEvent: async (eventId) => {
       appState.selectedEventId = eventId;
+      appState.eventSwitching = true;
       await loadState();
     },
   });
@@ -448,6 +452,7 @@ window.addEventListener('hashchange', () => {
   appState.route = route;
   if (eventId && eventId !== appState.selectedEventId) {
     appState.selectedEventId = eventId;
+    appState.eventSwitching = true;
     loadState();
   } else {
     render();

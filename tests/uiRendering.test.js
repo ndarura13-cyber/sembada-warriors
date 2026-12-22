@@ -6,9 +6,11 @@ import { renderDashboardView } from '../src/views/dashboardView.js';
 import { renderOpenListView } from '../src/views/openListView.js';
 import { renderStartingXiView } from '../src/views/startingXiView.js';
 import { renderTopSkorView } from '../src/views/topSkorView.js';
-import { renderAdminView } from '../src/views/adminView.js';
+import { renderAdminView, bindAdminEvents } from '../src/views/adminView.js';
 import { renderRandomPickerView, GIF_DURATION_MS } from '../src/views/randomPickerView.js';
 import { createDraftState, nextPick } from '../src/lib/randomPicker.js';
+import { bindFloatingDropdowns } from '../src/components/floatingDropdown.js';
+import { renderMatchdayCard } from '../src/components/matchdayCard.js';
 
 function buildSampleState() {
   const activeEvent = {
@@ -104,6 +106,75 @@ describe('UI rendering & constraints', () => {
     expect(activeLink).not.toBeNull();
     expect(activeLink.className).toContain('nav-tab-active');
     expect(activeLink.textContent).toContain('Starting XI');
+  });
+
+  it('renders global event selector as floating dropdown with sr-only select', () => {
+    const state = buildSampleState();
+    const secondEvent = { ...state.activeEvent, id: 'evt-16', title: 'Sembada Warrior #16' };
+    const html = renderNavbar({
+      currentRoute: 'dashboard',
+      events: [state.activeEvent, secondEvent],
+      activeEvent: state.activeEvent,
+    });
+
+    expect(html).toContain('data-dropdown-trigger="global-event-select"');
+    expect(html).toContain('data-dropdown-menu="global-event-select"');
+    expect(html).toContain('id="global-event-select"');
+    expect(html).toContain('class="sr-only"');
+    expect(html).toContain('data-dropdown-option="global-event-select"');
+  });
+
+  it('floating dropdown opens on click even when bound twice (navbar + view bind)', () => {
+    const state = buildSampleState();
+    const secondEvent = { ...state.activeEvent, id: 'evt-16', title: 'Event Lain' };
+    document.body.innerHTML = renderNavbar({
+      currentRoute: 'admin',
+      events: [state.activeEvent, secondEvent],
+      activeEvent: state.activeEvent,
+    });
+
+    // Simulasi main.js: bindNavbarEvents lalu bind view, container sama.
+    bindFloatingDropdowns(document.body);
+    bindFloatingDropdowns(document.body);
+
+    const trigger = document.querySelector('[data-dropdown-trigger="global-event-select"]');
+    const menu = document.querySelector('[data-dropdown-menu="global-event-select"]');
+    trigger.click();
+    expect(menu.classList.contains('hidden')).toBe(false);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    trigger.click();
+    expect(menu.classList.contains('hidden')).toBe(true);
+
+    document.body.innerHTML = '';
+  });
+
+  it('renders live scoreboard with sticky mobile class when timer running', () => {
+    const state = buildSampleState();
+    const html = renderMatchdayCard({
+      activeEvent: state.activeEvent,
+      matches: [
+        {
+          id: 'm-live',
+          stage: 'group',
+          match_order: 1,
+          home_team: 'Merah',
+          away_team: 'Biru',
+          home_score: 2,
+          away_score: 1,
+          status: 'live',
+          duration_minutes: 15,
+          timer_running: true,
+          timer_started_at: new Date().toISOString(),
+          timer_elapsed_seconds: 65,
+        },
+      ],
+    });
+
+    expect(html).toContain('data-live-scoreboard="m-live"');
+    expect(html).toContain('sticky top-[124px]');
+    expect(html).toContain('2 - 1');
+    expect(html).toContain('data-timer-clock="m-live"');
   });
 
   it('renders Starting XI with stacked jersey icon + position label and player name below', () => {
@@ -368,7 +439,7 @@ describe('UI rendering & constraints', () => {
           campaign_name: 'Broadcast WA',
           event_id: 'evt-15',
           is_active: true,
-          expires_at: '2026-12-20T23:59:00Z',
+          expires_at: '2027-12-20T23:59:00Z',
           clicks_count: 12,
           last_clicked_at: '2026-12-10T01:00:00Z',
         },
@@ -643,5 +714,55 @@ describe('UI rendering & constraints', () => {
 
     expect(html).not.toContain('id="picker-btn-acak"');
     expect(html).toContain('Semua Pemain Sudah Terpasang');
+  });
+
+  it('goal scorer dropdown filters players by scoring team (own goal flips to opponent)', () => {
+    const base = buildSampleState();
+    const players = [
+      { id: 'p-1', name: 'Andi Merah', primary_position: 'CF' },
+      { id: 'p-2', name: 'Budi Biru', primary_position: 'CF' },
+    ];
+    const registrations = [
+      { id: 'r-1', event_id: 'evt-15', player_id: 'p-1', registered_position: 'CF', is_wl: false, assigned_team: 'Merah', pitch_slot: 'CF', payment_status: true, payment_amount: 0, player: players[0] },
+      { id: 'r-2', event_id: 'evt-15', player_id: 'p-2', registered_position: 'CF', is_wl: false, assigned_team: 'Biru', pitch_slot: 'CF', payment_status: true, payment_amount: 0, player: players[1] },
+    ];
+    const state = { ...base, players, registrations };
+    document.body.innerHTML = renderAdminView({ state, adminPin: '1234', adminTab: 'matches', swapSourceId: null });
+    bindAdminEvents(document.body, {
+      state,
+      adminPin: '1234',
+      swapSourceId: null,
+      onPinSuccess() {},
+      onLogout() {},
+      onChangeTab() {},
+      onSetSwapSource() {},
+      onOpenCreateEvent() {},
+      onOpenEditEvent() {},
+      onCloseEventForm() {},
+      onRefresh: async () => {},
+      onRefreshShortLinks() {},
+      onNotify() {},
+      dataService: {},
+    });
+
+    const form = document.querySelector('[data-goal-form="m-1"]');
+    const optionValues = () => [...form.querySelectorAll('#goal-player-m-1 option')].map((o) => o.value);
+
+    // Default: tim tuan rumah (Merah) — hanya pemain Merah, ada header grup tim.
+    expect(optionValues()).toEqual(['p-1']);
+    expect(form.innerHTML).toContain('Merah');
+
+    const teamSelect = form.querySelector('[name="team_name"]');
+    teamSelect.value = 'Biru';
+    teamSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(optionValues()).toEqual(['p-2']);
+
+    // Own goal untuk Biru: pencetak adalah pemain Merah (lawan).
+    const og = form.querySelector('[name="is_own_goal"]');
+    og.checked = true;
+    og.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(optionValues()).toEqual(['p-1']);
+
+    document.body.innerHTML = '';
   });
 });

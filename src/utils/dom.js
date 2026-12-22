@@ -75,6 +75,52 @@ export function floatingInputClass(extra = '') {
 /**
  * Class utility untuk label Flowbite outlined floating label.
  */
+/**
+ * Loading state tombol/select saat submit ke Supabase: disabled + redup,
+ * ikon jadi spinner dan label berubah bila diberikan. State asli
+ * (innerHTML + disabled) disimpan dan dipulihkan via setButtonBusy(btn, false).
+ * Untuk <select> hanya disabled/redup (innerHTML tidak disentuh).
+ */
+const busyButtonState = new WeakMap();
+
+export function setButtonBusy(btn, busy, label = null) {
+  if (!btn) return;
+  const isSelect = btn.tagName === 'SELECT';
+  if (busy) {
+    if (!busyButtonState.has(btn)) {
+      busyButtonState.set(btn, {
+        html: isSelect ? null : btn.innerHTML,
+        disabled: btn.disabled,
+      });
+    }
+    btn.disabled = true;
+    btn.classList.add('opacity-60', 'pointer-events-none');
+    if (!isSelect) {
+      if (label) {
+        const span = btn.querySelector('span');
+        if (span) span.textContent = label;
+      }
+      const icon = btn.querySelector('i');
+      if (icon) icon.className = 'fa-solid fa-circle-notch fa-spin';
+    }
+  } else if (busyButtonState.has(btn)) {
+    const saved = busyButtonState.get(btn);
+    if (!isSelect && saved.html !== null) btn.innerHTML = saved.html;
+    btn.disabled = saved.disabled;
+    btn.classList.remove('opacity-60', 'pointer-events-none');
+    busyButtonState.delete(btn);
+  }
+}
+
+export async function withButtonBusy(btn, label, fn) {
+  setButtonBusy(btn, true, label);
+  try {
+    return await fn();
+  } finally {
+    setButtonBusy(btn, false);
+  }
+}
+
 export function floatingLabelClass({ alwaysFloat = false, bgClass = 'bg-white' } = {}) {
   const floatBehavior = alwaysFloat
     ? ''

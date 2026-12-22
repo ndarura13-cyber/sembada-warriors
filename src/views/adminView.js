@@ -14,6 +14,7 @@ import {
   floatingLabelClass,
   formatEventDate,
   getStatusBadgeMeta,
+  setButtonBusy,
 } from '../utils/dom.js';
 import {
   buildBroadcastMessage,
@@ -663,6 +664,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
         .map((m) => {
           const timer = computeMatchTimer(m);
           const matchGoals = goals.filter((g) => g.match_id === m.id);
+          const homeRegs = activeRegs.filter((r) => r.assigned_team === m.home_team);
 
           return `
                   <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -752,7 +754,7 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                     </div>
 
                     <!-- Record Goal Form -->
-                    <form data-goal-form="${escapeHtml(m.id)}" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
+                    <form data-goal-form="${escapeHtml(m.id)}" data-home-team="${escapeHtml(m.home_team)}" data-away-team="${escapeHtml(m.away_team)}" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
                       <div class="sm:col-span-3">
                         ${renderFloatingDropdown({
                           id: `goal-team-${m.id}`,
@@ -773,10 +775,11 @@ function renderAdminMatchesTab({ activeEvent, registrations, matches, goals }) {
                           name: 'player_id',
                           label: 'Nama Pemain',
                           required: true,
-                          value: activeRegs[0]?.player_id || '',
-                          options: activeRegs.map((r) => ({
+                          value: homeRegs[0]?.player_id || '',
+                          options: homeRegs.map((r) => ({
                             value: r.player_id,
-                            label: `${r.player?.name || 'Pemain'} (${r.assigned_team || r.registered_position})`,
+                            label: `${r.player?.name || 'Pemain'} (${r.registered_position})`,
+                            group: m.home_team,
                           })),
                           triggerExtraClass: 'min-h-10 px-2.5 pt-3.5 pb-1.5 text-xs font-bold',
                         })}
@@ -1507,11 +1510,13 @@ export function bindAdminEvents(
       const currentlyPaid = btn.getAttribute('data-current-paid') === 'true';
       const amtInput = container.querySelector(`#pay-amt-${regId}`);
       const amount = Number(amtInput?.value || 0);
+      setButtonBusy(btn, true, 'Memproses...');
       try {
         await dataService.updatePayment(adminPin, regId, !currentlyPaid, amount);
         onNotify('Status iuran diperbarui.');
         await onRefresh();
       } catch (err) {
+        setButtonBusy(btn, false);
         onNotify(err.message, true);
       }
     });
@@ -1524,11 +1529,13 @@ export function bindAdminEvents(
       const payBtn = container.querySelector(`[data-toggle-pay="${regId}"]`);
       const isPaid = payBtn?.getAttribute('data-current-paid') === 'true';
       const amount = Number(amtInput?.value || 0);
+      setButtonBusy(btn, true, 'Menyimpan...');
       try {
         await dataService.updatePayment(adminPin, regId, isPaid, amount);
         onNotify('Nominal iuran tersimpan.');
         await onRefresh();
       } catch (err) {
+        setButtonBusy(btn, false);
         onNotify(err.message, true);
       }
     });
@@ -1536,11 +1543,13 @@ export function bindAdminEvents(
 
   container.querySelectorAll('[data-promote-wl]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      setButtonBusy(btn, true, 'Memproses...');
       try {
         await dataService.promoteWl(adminPin, btn.getAttribute('data-promote-wl'));
         onNotify('Pemain Waiting List berhasil dipromosikan.');
         await onRefresh();
       } catch (err) {
+        setButtonBusy(btn, false);
         onNotify(err.message, true);
       }
     });
@@ -1548,26 +1557,31 @@ export function bindAdminEvents(
 
   container.querySelectorAll('[data-remove-reg]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      setButtonBusy(btn, true, 'Menghapus...');
       try {
         await dataService.removeRegistration(adminPin, btn.getAttribute('data-remove-reg'));
         onNotify('Pendaftar dihapus dari daftar.');
         await onRefresh();
       } catch (err) {
+        setButtonBusy(btn, false);
         onNotify(err.message, true);
       }
     });
   });
 
   // Tab: Teams
-  container.querySelector('#shuffle-teams-btn')?.addEventListener('click', async () => {
+  container.querySelector('#shuffle-teams-btn')?.addEventListener('click', async (e) => {
     if (!state.activeEvent) return;
     const assigned = assignBalancedTeams(state.registrations, state.activeEvent.active_jerseys);
+    const btn = e.currentTarget;
+    setButtonBusy(btn, true, 'Mengacak...');
     try {
       await dataService.assignTeams(adminPin, state.activeEvent.id, assigned, true);
       onSetSwapSource(null);
       onNotify('Pembagian tim berimbang berhasil disimpan. Kapten direset — tetapkan kapten tiap tim.');
       await onRefresh();
     } catch (err) {
+      setButtonBusy(btn, false);
       onNotify(err.message, true);
     }
   });
@@ -1608,12 +1622,14 @@ export function bindAdminEvents(
       }
 
       const swapped = swappedAll.filter((r) => r.id === swapSourceId || r.id === clickedId);
+      setButtonBusy(btn, true, 'Menukar...');
       try {
         await dataService.assignTeams(adminPin, state.activeEvent.id, swapped, false);
         onSetSwapSource(null);
         onNotify('Tim kedua pemain berhasil ditukar. Posisi tetap mengikuti data pendaftaran.');
         await onRefresh();
       } catch (err) {
+        setButtonBusy(btn, false);
         onNotify(err.message, true);
       }
     });
@@ -1627,11 +1643,17 @@ export function bindAdminEvents(
       const team = form.getAttribute('data-captain-form');
       const registrationId = String(new FormData(form).get('registration_id') || '');
       if (!registrationId) return;
+      if (form.dataset.submitting) return;
+      form.dataset.submitting = '1';
+      const submitBtn = form.querySelector('[type="submit"]');
+      setButtonBusy(submitBtn, true, 'Menyimpan...');
       try {
         await dataService.assignTeamCaptain(adminPin, state.activeEvent.id, registrationId);
         onNotify(`Kapten tim ${team} ditetapkan.`);
         await onRefresh();
       } catch (err) {
+        delete form.dataset.submitting;
+        setButtonBusy(submitBtn, false);
         onNotify(err.message, true);
       }
     });
@@ -1641,11 +1663,13 @@ export function bindAdminEvents(
     btn.addEventListener('click', async () => {
       if (!state.activeEvent) return;
       const team = btn.getAttribute('data-clear-captain');
+      setButtonBusy(btn, true, 'Memproses...');
       try {
         await dataService.clearTeamCaptain(adminPin, state.activeEvent.id, team);
         onNotify(`Kapten tim ${team} dilepas.`);
         await onRefresh();
       } catch (err) {
+        setButtonBusy(btn, false);
         onNotify(err.message, true);
       }
     });
@@ -1655,6 +1679,8 @@ export function bindAdminEvents(
   container.querySelector('#generate-schedule-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.activeEvent) return;
+    if (e.target.dataset.submitting) return;
+    e.target.dataset.submitting = '1';
     const fd = new FormData(e.target);
     const duration = Number(fd.get('duration_minutes') || 15);
     const fixtures = generateSchedule(
@@ -1662,17 +1688,24 @@ export function bindAdminEvents(
       state.activeEvent.match_format,
       duration
     );
+    const submitBtn = e.target.querySelector('[type="submit"]');
+    setButtonBusy(submitBtn, true, 'Membuat...');
     try {
       await dataService.generateMatches(adminPin, state.activeEvent.id, fixtures);
       onNotify('Jadwal pertandingan berhasil dibuat.');
       await onRefresh();
     } catch (err) {
+      delete e.target.dataset.submitting;
+      setButtonBusy(submitBtn, false);
       onNotify(err.message, true);
     }
   });
 
   container.querySelectorAll('[data-match-status]').forEach((select) => {
     select.addEventListener('change', async (e) => {
+      const trigger = select.closest('[data-floating-dropdown]')?.querySelector('[data-dropdown-trigger]');
+      setButtonBusy(select, true);
+      setButtonBusy(trigger, true);
       try {
         await dataService.updateMatchStatus(
           adminPin,
@@ -1682,6 +1715,8 @@ export function bindAdminEvents(
         onNotify('Status pertandingan diperbarui.');
         await onRefresh();
       } catch (err) {
+        setButtonBusy(select, false);
+        setButtonBusy(trigger, false);
         onNotify(err.message, true);
       }
     });
@@ -1691,13 +1726,58 @@ export function bindAdminEvents(
     btn.addEventListener('click', async () => {
       const action = btn.getAttribute('data-timer-action');
       const matchId = btn.getAttribute('data-match-id');
+      setButtonBusy(btn, true, 'Memproses...');
       try {
         await dataService.controlMatchTimer(adminPin, matchId, action);
         await onRefresh();
       } catch (err) {
+        setButtonBusy(btn, false);
         onNotify(err.message, true);
       }
     });
+  });
+
+  // Filter pemain pencetak gol per tim: ganti Tim Pencetak (atau Own Goal)
+  // -> dropdown pemain dibangun ulang hanya berisi pemain tim tersebut
+  // (Own Goal: pemain lawan yang mencetak ke gawang sendiri).
+  container.querySelectorAll('[data-goal-form]').forEach((form) => {
+    const matchId = form.getAttribute('data-goal-form');
+    const homeTeam = form.getAttribute('data-home-team');
+    const awayTeam = form.getAttribute('data-away-team');
+    const teamSelect = form.querySelector('[name="team_name"]');
+    const ogCheckbox = form.querySelector('[name="is_own_goal"]');
+
+    const rebuildPlayerDropdown = () => {
+      const creditedTeam = teamSelect?.value || homeTeam;
+      const scoringTeam = ogCheckbox?.checked
+        ? (creditedTeam === homeTeam ? awayTeam : homeTeam)
+        : creditedTeam;
+      const regs = (state.registrations || []).filter(
+        (r) => !r.is_wl && r.assigned_team === scoringTeam
+      );
+      const wrapper = form.querySelector(`[data-floating-dropdown="goal-player-${matchId}"]`);
+      if (!wrapper) return;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderFloatingDropdown({
+        id: `goal-player-${matchId}`,
+        name: 'player_id',
+        label: 'Nama Pemain',
+        required: true,
+        value: regs[0]?.player_id || '',
+        options: regs.map((r) => ({
+          value: r.player_id,
+          label: `${r.player?.name || 'Pemain'} (${r.registered_position})`,
+          group: scoringTeam,
+        })),
+        wrapperClass: 'sm:col-span-5',
+        triggerExtraClass: 'min-h-10 px-2.5 pt-3.5 pb-1.5 text-xs font-bold',
+      });
+      wrapper.replaceWith(tmp.firstElementChild);
+      bindFloatingDropdowns(container);
+    };
+
+    teamSelect?.addEventListener('change', rebuildPlayerDropdown);
+    ogCheckbox?.addEventListener('change', rebuildPlayerDropdown);
   });
 
   container.querySelectorAll('[data-goal-form]').forEach((form) => {
@@ -1708,11 +1788,17 @@ export function bindAdminEvents(
       const teamName = String(fd.get('team_name'));
       const playerId = String(fd.get('player_id'));
       const isOwnGoal = fd.get('is_own_goal') === 'on';
+      if (form.dataset.submitting) return;
+      form.dataset.submitting = '1';
+      const submitBtn = form.querySelector('[type="submit"]');
+      setButtonBusy(submitBtn, true, 'Mencatat...');
       try {
         await dataService.recordGoal(adminPin, matchId, playerId, teamName, isOwnGoal);
         onNotify('Gol berhasil dicatat.');
         await onRefresh();
       } catch (err) {
+        delete form.dataset.submitting;
+        setButtonBusy(submitBtn, false);
         onNotify(err.message, true);
       }
     });
@@ -1720,11 +1806,13 @@ export function bindAdminEvents(
 
   container.querySelectorAll('[data-delete-goal]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      setButtonBusy(btn, true);
       try {
         await dataService.deleteGoal(adminPin, btn.getAttribute('data-delete-goal'));
         onNotify('Gol dihapus dan skor disesuaikan.');
         await onRefresh();
       } catch (err) {
+        setButtonBusy(btn, false);
         onNotify(err.message, true);
       }
     });
@@ -1823,6 +1911,10 @@ export function bindAdminEvents(
         fee_goalkeeper: Math.trunc(feeGoalkeeper),
       };
 
+      if (eventForm.dataset.submitting) return;
+      eventForm.dataset.submitting = '1';
+      const submitBtn = eventForm.querySelector('[type="submit"]');
+      setButtonBusy(submitBtn, true, 'Menyimpan...');
       try {
         await dataService.upsertEvent(adminPin, payload);
         onNotify(
@@ -1833,6 +1925,8 @@ export function bindAdminEvents(
         onCloseEventForm?.();
         await onRefresh(true);
       } catch (err) {
+        delete eventForm.dataset.submitting;
+        setButtonBusy(submitBtn, false);
         onNotify(err.message, true);
       }
     };
@@ -1930,6 +2024,10 @@ export function bindAdminEvents(
         return;
       }
 
+      if (shortLinkForm.dataset.submitting) return;
+      shortLinkForm.dataset.submitting = '1';
+      const submitBtn = shortLinkForm.querySelector('[type="submit"]');
+      setButtonBusy(submitBtn, true, 'Membuat...');
       try {
         await dataService.createShortLink(adminPin, {
           code: String(fd.get('code') || '').trim(),
@@ -1942,6 +2040,8 @@ export function bindAdminEvents(
         expiryManuallyEdited = false;
         await onRefreshShortLinks?.();
       } catch (err) {
+        delete shortLinkForm.dataset.submitting;
+        setButtonBusy(submitBtn, false);
         showShortFormError(err.message || 'Gagal membuat link broadcast.');
       }
     });
@@ -1952,11 +2052,13 @@ export function bindAdminEvents(
       const linkId = btn.getAttribute('data-short-toggle-active');
       const nextActive = btn.getAttribute('data-current-active') !== 'true';
       closeShortMenus();
+      setButtonBusy(btn, true);
       try {
         await dataService.setShortLinkActive(adminPin, linkId, nextActive);
         onNotify(nextActive ? 'Link diaktifkan.' : 'Link dinonaktifkan.');
         await onRefreshShortLinks?.();
       } catch (err) {
+        setButtonBusy(btn, false);
         onNotify(err.message, true);
       }
     });
@@ -1996,12 +2098,18 @@ export function bindAdminEvents(
       onNotify('Tanggal kedaluwarsa tidak valid.', true);
       return;
     }
+    if (expiryForm.dataset.submitting) return;
+    expiryForm.dataset.submitting = '1';
+    const submitBtn = expiryForm.querySelector('[type="submit"]');
+    setButtonBusy(submitBtn, true, 'Menyimpan...');
     try {
       await dataService.updateShortLinkExpiry(adminPin, linkId, date ? date.toISOString() : null);
       expiryDialog?.close();
       onNotify('Kedaluwarsa link diperbarui.');
       await onRefreshShortLinks?.();
     } catch (err) {
+      delete expiryForm.dataset.submitting;
+      setButtonBusy(submitBtn, false);
       onNotify(err.message, true);
     }
   });
@@ -2031,6 +2139,7 @@ export function bindAdminEvents(
 
   deleteShortConfirmBtn?.addEventListener('click', async () => {
     if (!pendingDeleteShortId) return;
+    setButtonBusy(deleteShortConfirmBtn, true, 'Menghapus...');
     try {
       await dataService.deleteShortLink(adminPin, pendingDeleteShortId);
       deleteShortDialog?.close();
@@ -2038,6 +2147,7 @@ export function bindAdminEvents(
       onNotify('Link broadcast berhasil dihapus.');
       await onRefreshShortLinks?.();
     } catch (err) {
+      setButtonBusy(deleteShortConfirmBtn, false);
       onNotify(err.message, true);
     }
   });
@@ -2067,6 +2177,7 @@ export function bindAdminEvents(
 
   deleteConfirmBtn?.addEventListener('click', async () => {
     if (!pendingDeleteEventId) return;
+    setButtonBusy(deleteConfirmBtn, true, 'Menghapus...');
     try {
       await dataService.deleteEvent(adminPin, pendingDeleteEventId);
       deleteDialog?.close();
@@ -2075,6 +2186,7 @@ export function bindAdminEvents(
       onCloseEventForm?.();
       await onRefresh(true);
     } catch (err) {
+      setButtonBusy(deleteConfirmBtn, false);
       onNotify(err.message, true);
     }
   });
